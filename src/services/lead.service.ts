@@ -7,6 +7,8 @@ import type { ApplicationProperty, DraftApplication, FormTemplate } from "@/type
 /** Lead as shown to a customer. Partner-only fields are never returned by this API. */
 export interface LeadSummary {
   id: string;
+  /** Public 8-character lead account ID. */
+  accountId?: string | null;
   status: string;
   programId: string;
   currentRound: number;
@@ -35,6 +37,8 @@ export interface RequestedDocument {
 
 export interface LeadDetail {
   id: string;
+  /** Public 8-character lead account ID. */
+  accountId?: string | null;
   status: string;
   programId: string;
   programVersionId: string;

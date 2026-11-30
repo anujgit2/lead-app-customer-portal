@@ -20,7 +20,7 @@ function leadAsApplication(id: string, lead: LeadDetail): LoanApplication {
   const underReview = lead.status === "UNDER_REVIEW" || lead.status === "FORWARDED";
   return {
     id,
-    applicationNumber: `LEAD-${id.slice(0, 8).toUpperCase()}`,
+    applicationNumber: lead.accountId ?? `LEAD-${id.slice(0, 8).toUpperCase()}`,
     loanType: "",
     loanAmount: 0,
     status: underReview ? "under_review" : "submitted",

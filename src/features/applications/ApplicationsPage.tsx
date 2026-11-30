@@ -34,7 +34,7 @@ function leadRows(leads: LeadSummary[], programNames: Map<string, string>): Loan
     return [
       {
         id: lead.id,
-        applicationNumber: `LEAD-${lead.id.slice(0, 8).toUpperCase()}`,
+        applicationNumber: lead.accountId ?? `LEAD-${lead.id.slice(0, 8).toUpperCase()}`,
         loanType: "",
         programName: programNames.get(lead.programId),
         loanAmount: 0,
