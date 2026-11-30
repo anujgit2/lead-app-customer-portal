@@ -44,5 +44,5 @@ Open items from the BFSI code review of the consent field and program-driven pro
 
 - [ ] Move `business-profile.json` and `individual-profile.json` out of the repo root (fixtures or docs), or delete them.
 - [ ] Dev playground `sameSnapshot` uses `JSON.stringify`, so `File` uploads don't refresh the inspector.
-- [ ] Review the widened `allowedDevOrigins` (`*.bizloandev.local`) in `next.config.ts`.
+- [ ] Review the widened `allowedDevOrigins` (`*.loantris.local`) in `next.config.ts`.
 - [ ] Add payload-builder tests for `application.service.ts` and `profile-data.ts` (consents end to end) and mapper tests for consent parsing in `program-mapper` / `template-mapper`.

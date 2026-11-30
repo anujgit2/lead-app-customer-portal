@@ -26,7 +26,7 @@ export async function verify(
       "",
       `- Status: ${status}`,
       `- Ran: ${new Date().toISOString()}`,
-      `- Base URL: ${process.env.PLAYWRIGHT_BASE_URL ?? "http://customer.bizloandev.local"}`,
+      `- Base URL: ${process.env.PLAYWRIGHT_BASE_URL ?? "http://customer.loantris.local"}`,
       "",
       "## Checks",
       ...(checks.length > 0 ? checks.map((check) => `- ${check}`) : ["- No checks were recorded."]),

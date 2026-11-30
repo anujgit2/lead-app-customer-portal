@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 /**
  * Customer lead flow in a real browser, against the local Docker stack.
  * Requires the stack (see docs/runbooks/lead-customer-browser-flow.md) and the portal dev server
- * started with NEXT_PUBLIC_API_URL=http://demo-services.bizloandev.local.
+ * started with NEXT_PUBLIC_API_URL=http://myprofile-services.loantris.local.
  *
  *   npx playwright test e2e/lead-customer-flow.spec.ts
  *

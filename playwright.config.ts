@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://customer.bizloandev.local";
+const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://customer.loantris.local";
 
 export default defineConfig({
   testDir: "./e2e",

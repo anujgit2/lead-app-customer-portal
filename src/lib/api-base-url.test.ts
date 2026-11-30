@@ -36,8 +36,8 @@ describe("resolveApiBaseUrl", () => {
 
     assert.equal(
       resolveApiBaseUrl({
-        hostname: "customer.bizloandev.local",
-        origin: "http://customer.bizloandev.local",
+        hostname: "customer.loantris.local",
+        origin: "http://customer.loantris.local",
       }),
       "http://leads-services.local"
     );
@@ -49,15 +49,15 @@ describe("resolveApiBaseUrl", () => {
 
     assert.equal(
       resolveApiBaseUrl({
-        hostname: "customer.bizloandev.local",
-        origin: "http://customer.bizloandev.local",
+        hostname: "customer.loantris.local",
+        origin: "http://customer.loantris.local",
       }),
       "http://leads-services.local"
     );
     assert.equal(
       resolveAuthApiBaseUrl({
-        hostname: "customer.bizloandev.local",
-        origin: "http://customer.bizloandev.local",
+        hostname: "customer.loantris.local",
+        origin: "http://customer.loantris.local",
       }),
       "http://leads-services.local/accounts"
     );
