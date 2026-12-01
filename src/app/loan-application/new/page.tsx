@@ -15,7 +15,7 @@ import {
   type ProfileSelection,
 } from "@/features/loan-application/profile-options";
 import { parseApiError } from "@/lib/api-error";
-import { applicationService } from "@/services/application.service";
+import { applicationService, OpenLeadExistsError } from "@/services/application.service";
 import { profileService } from "@/services/profile.service";
 import { programService, tenantProgramsQueryKey } from "@/services/program.service";
 import type { FormData } from "@/types";
@@ -185,6 +185,12 @@ function NewLoanApplicationContent() {
     retry: false,
   });
 
+  // An open lead for this program must be finished first, so send the customer to it.
+  const openLead = error instanceof OpenLeadExistsError ? error : null;
+  useEffect(() => {
+    if (openLead) router.replace(`/leads/view/?id=${encodeURIComponent(openLead.leadId)}`);
+  }, [openLead, router]);
+
   if (!programKey) {
     return (
       <PageMessage>
@@ -251,6 +257,14 @@ function NewLoanApplicationContent() {
   if (!canCreate) {
     return (
       <LoadingProgressDialog open title="Starting your application" message="Checking profiles…" />
+    );
+  }
+
+  if (openLead) {
+    return (
+      <PageMessage>
+        <p className="muted">Your application request for this program is still open. Taking you to it…</p>
+      </PageMessage>
     );
   }
 

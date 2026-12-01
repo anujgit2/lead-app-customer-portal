@@ -639,6 +639,20 @@ function shouldUseMockFallback(error: unknown): boolean {
   return !apiError.status || apiError.status >= 500 || apiError.status === 0;
 }
 
+/**
+ * Thrown when the customer tries to apply directly for a program while an invited lead for it is still open.
+ * The customer finishes that lead first, so the caller sends them to it.
+ */
+export class OpenLeadExistsError extends Error {
+  readonly leadId: string;
+
+  constructor(leadId: string) {
+    super("Finish your open application request for this program first.");
+    this.name = "OpenLeadExistsError";
+    this.leadId = leadId;
+  }
+}
+
 export const applicationService = {
   async getApplications(): Promise<LoanApplication[]> {
     try {
@@ -752,6 +766,12 @@ export const applicationService = {
         programCode: mapped.programCode || program.programCode,
       };
     } catch (error) {
+      // The customer was invited through a lead for this program and must finish that lead first.
+      const response = (error as { response?: { status?: number; data?: { code?: string; leadId?: string } } })
+        .response;
+      if (response?.status === 409 && response.data?.code === "OPEN_LEAD_EXISTS" && response.data.leadId) {
+        throw new OpenLeadExistsError(response.data.leadId);
+      }
       throw parseApiError(error);
     }
   },
