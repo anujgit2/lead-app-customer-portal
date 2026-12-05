@@ -729,7 +729,14 @@ export const applicationService = {
   },
 
   async getLoanProductByProgramId(programId: string): Promise<LoanProduct> {
-    return programService.getProgramConfig(programId);
+    const product = await programService.getProgramConfig(programId);
+    // The wizard shows the forms of the application phase. Every form stays in viewTemplates for the read-only view.
+    const inPhase = (template: FormTemplate) => !template.phases || template.phases.includes("APPLICATION");
+    return {
+      ...product,
+      templates: product.templates.filter(inPhase),
+      viewTemplates: product.templates,
+    };
   },
 
   async getLoanProduct(code: string): Promise<LoanProduct> {

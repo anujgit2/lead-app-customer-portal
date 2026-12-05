@@ -413,6 +413,8 @@ export interface FormTemplate {
   propertyName?: string;
   description?: string;
   icon?: string;
+  /** Phases the form is shown in by the wizard (LEAD, APPLICATION). Absent means every phase. */
+  phases?: string[];
   repeatable?: boolean;
   minInstances?: number;
   maxInstances?: number;
@@ -434,7 +436,10 @@ export interface LoanProduct {
   description: string;
   /** Resolved from `ui.stepper`. Defaults to `minimal` (Minimal line). */
   stepper?: StepperVariant;
+  /** Forms the wizard shows in the current phase. */
   templates: FormTemplate[];
+  /** Every form, including those outside the current phase. Used for the read-only view. */
+  viewTemplates?: FormTemplate[];
 }
 
 // ─── Form State Types ──────────────────────────────────────────────────────────
@@ -700,6 +705,8 @@ export interface NewFormatSection {
 
 /** New format form structure. */
 export interface NewFormatForm {
+  /** Phases the wizard shows this form in (LEAD, APPLICATION). Absent means every phase. */
+  phases?: string[];
   formCode: string;
   formName: string;
   templateVersion: number;

@@ -386,12 +386,28 @@ function buildValidationFromNewField(
 }
 
 /**
+ * The key a section's values are stored under. Programs can leave a section's code empty, so it falls back to the
+ * snake-cased title, then to the section's position. Reading and saving both use this same key.
+ */
+function sectionCodeOf(code: string | undefined, title: string, index: number): string {
+  const trimmed = code?.trim();
+  if (trimmed) return trimmed;
+  const fromTitle = title
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return fromTitle || `section_${index}`;
+}
+
+/**
  * Convert new section format to old section format.
  * Handles both regular fields and component-based sections (e.g., ADDRESS).
  */
 function mapNewSectionToOld(
   newSection: NewFormatSection,
-  program: NewLoanProduct
+  program: NewLoanProduct,
+  index = 0
 ): FormSection {
   let fields = (newSection.fields || []).map((f) => mapNewFieldToOld(f, program));
   
@@ -403,9 +419,10 @@ function mapNewSectionToOld(
     }
   }
 
+  const title = newSection.ui?.title || "Section";
   const section: FormSection = {
-    code: newSection.code,
-    title: newSection.ui?.title || "Section",
+    code: sectionCodeOf(newSection.code, title, index),
+    title,
     description: newSection.ui?.subtitle,
     repeatable: newSection.repeatable || false,
     columns: 2, // Default to 2-column layout
@@ -432,8 +449,9 @@ function mapNewFormToOld(newForm: NewFormatForm, program: NewLoanProduct): FormT
     description: newForm.ui?.subtitle,
     propertyType: newForm.formName,
     propertyName: newForm.formCode,
+    phases: Array.isArray(newForm.phases) ? newForm.phases : undefined,
     repeatable: newForm.repeatable || false,
-    sections: (newForm.sections || []).map((s) => mapNewSectionToOld(s, program)),
+    sections: (newForm.sections || []).map((s, index) => mapNewSectionToOld(s, program, index)),
   };
 
   if (newForm.minItems !== undefined) {
@@ -508,6 +526,15 @@ function mapDocumentToField(
 }
 
 /**
+ * A bank-account document the lead itself requires, such as the bank statement. The lead view shows it
+ * alongside the application documents, so the customer can upload it before submitting.
+ */
+function isLeadBankDocument(doc: DocumentDefinition): boolean {
+  const lead = (doc as DocumentDefinition & { lead?: { required?: boolean } }).lead;
+  return doc.scope === "BANK_ACCOUNT" && lead?.required === true;
+}
+
+/**
  * Create a virtual "DOCUMENTS" FormTemplate from the program's documents list.
  * When the program has no forms (file-upload programs), every scope is shown.
  * When forms exist, APPLICATION-scoped documents become a dedicated wizard step.
@@ -516,7 +543,7 @@ function mapDocumentsToTemplate(program: NewLoanProduct): FormTemplate | null {
   const hasForms =
     Array.isArray(program.forms) && program.forms.some((form) => form.visible !== false);
   const allDocs = Array.isArray(program.documents) ? program.documents : [];
-  const docs = hasForms ? allDocs.filter((d) => d.scope === "APPLICATION") : allDocs;
+  const docs = hasForms ? allDocs.filter((d) => d.scope === "APPLICATION" || isLeadBankDocument(d)) : allDocs;
 
   if (docs.length === 0) {
     return null;

@@ -178,7 +178,7 @@ export function ApplicationDetailsDialog({
             <>
               {formData && Object.keys(formData).length > 0 ? (
                 <ApplicationFormSummary
-                  templates={product.templates}
+                  templates={product.viewTemplates ?? product.templates}
                   formData={formData}
                 />
               ) : (

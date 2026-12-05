@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { ChevronRight, FileText } from "lucide-react";
 import { ApplicationFormSummary } from "@/features/loan-application/ReviewScreen";
@@ -14,6 +15,8 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { findCompanyName, findField } from "@/utils/form-data-lookup";
+import { propertiesToFormData } from "@/services/application.service";
+import { leadService } from "@/services/lead.service";
 import type { FormData, LoanApplication, LoanProduct } from "@/types";
 
 interface ApplicationViewScreenProps {
@@ -37,7 +40,26 @@ function humanCode(code: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-export function ApplicationViewScreen({ application, product, formData }: ApplicationViewScreenProps) {
+export function ApplicationViewScreen({ application, product, formData: savedFormData }: ApplicationViewScreenProps) {
+  // The lead form's values stay on the lead, so they are read from the lead this application came from.
+  const leadsQuery = useQuery({
+    queryKey: ["customer-leads"],
+    queryFn: () => leadService.list(),
+  });
+  const linkedLeadId = leadsQuery.data?.find((lead) => lead.applicationId === application.id)?.id;
+  const leadQuery = useQuery({
+    queryKey: ["lead", linkedLeadId],
+    queryFn: () => leadService.get(linkedLeadId as string),
+    enabled: Boolean(linkedLeadId),
+  });
+  const leadTemplates = useMemo(
+    () => (product.viewTemplates ?? product.templates).filter((template) => template.propertyType === "LeadProperty"),
+    [product.viewTemplates, product.templates]
+  );
+  const formData = useMemo<FormData>(() => {
+    if (!leadQuery.data || leadTemplates.length === 0) return savedFormData;
+    return { ...savedFormData, ...(propertiesToFormData(leadQuery.data.properties, leadTemplates) as FormData) };
+  }, [savedFormData, leadQuery.data, leadTemplates]);
   const hasFormData = Object.keys(formData).length > 0;
   const submittedDate = formatOptionalDate(application.submittedAt);
   const updatedDate = formatOptionalDate(application.updatedAt);
@@ -64,7 +86,11 @@ export function ApplicationViewScreen({ application, product, formData }: Applic
   );
   const stage =
     application.status === "rejected" ? "Rejected" : APPLICATION_STEPS[applicationStepIndex(application.status)];
-  const templates = useMemo(() => product.templates, [product.templates]);
+  // Every form is shown read-only once the application has left the draft, including forms outside the application phase.
+  const templates = useMemo(
+    () => product.viewTemplates ?? product.templates,
+    [product.viewTemplates, product.templates]
+  );
   const firstTab = templates[0]?.code ?? "";
 
   return (

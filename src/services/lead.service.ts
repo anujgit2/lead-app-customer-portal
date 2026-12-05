@@ -13,6 +13,8 @@ export interface LeadSummary {
   programId: string;
   currentRound: number;
   updatedAt: string;
+  /** The application this lead converted into, once it has. */
+  applicationId?: string | null;
 }
 
 /** A partner's request for more information, shown to the customer with its reason. */
