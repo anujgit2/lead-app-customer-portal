@@ -130,8 +130,10 @@ export const leadService = {
 
   /** Public. Returns masked contact details only. */
   async validateInvite(token: string): Promise<InvitePreview> {
+    // Public: send no stored token. An expired token would make the backend reject the call with 401.
     const { data } = await apiClient.get<InvitePreview>(
-      `/api/invitations/${encodeURIComponent(token)}/validate`
+      `/api/invitations/${encodeURIComponent(token)}/validate`,
+      { skipAuthHeader: true }
     );
     return data;
   },
@@ -139,7 +141,8 @@ export const leadService = {
   /** Public, token-gated. Whether the invited contact already has an account. */
   async accountStatus(token: string): Promise<{ exists: boolean }> {
     const { data } = await apiClient.get<{ exists: boolean }>(
-      `/api/invitations/${encodeURIComponent(token)}/account`
+      `/api/invitations/${encodeURIComponent(token)}/account`,
+      { skipAuthHeader: true }
     );
     return data;
   },

@@ -109,7 +109,8 @@ export type ApplicationStatus =
   | "under_review"
   | "approved"
   | "rejected"
-  | "disbursed";
+  | "disbursed"
+  | "info_requested";
 
 /** One saved block on an application, keyed by the form template's backend type and name. */
 export interface ApplicationProperty {
@@ -124,7 +125,27 @@ export interface ApplicationProperty {
   };
 }
 
+/** A document the partner asked the customer to upload, and where it stands. */
+/** One document on an application the customer may see: their upload, a lead file, or an open request. */
+export interface DocumentItem {
+  id: string;
+  type: string;
+  label: string;
+  /** AVAILABLE is a file the customer sent on the lead. */
+  status: "REQUESTED" | "UPLOADED" | "ACCEPTED" | "REJECTED" | "AVAILABLE";
+  fileName?: string;
+  uploadedAt?: string;
+  rejectReason?: string;
+  /** True when the customer can upload a file for this item (asked for, or sent back). */
+  open: boolean;
+  /** True when a file is attached, so it can be viewed. */
+  hasFile: boolean;
+}
+
 export interface LoanApplication {
+  /** The application's version. Sent back on an upload so a stale change is refused. */
+  version?: number;
+  /** Documents the partner asked for, with their upload state. */
   id: string;
   applicationNumber: string;
   loanType: string;

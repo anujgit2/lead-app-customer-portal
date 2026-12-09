@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ChevronRight, FileText } from "lucide-react";
 import { ApplicationFormSummary } from "@/features/loan-application/ReviewScreen";
 import { ApplicationStatusBadge } from "@/features/applications/ApplicationStatusBadge";
+import { DocumentsList } from "@/features/applications/RequestedDocumentsSection";
 import {
   APPLICATION_STEPS,
   ApplicationProgress,
@@ -15,7 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { findCompanyName, findField } from "@/utils/form-data-lookup";
-import { propertiesToFormData } from "@/services/application.service";
+import { applicationService, propertiesToFormData } from "@/services/application.service";
 import { leadService } from "@/services/lead.service";
 import type { FormData, LoanApplication, LoanProduct } from "@/types";
 
@@ -87,11 +88,18 @@ export function ApplicationViewScreen({ application, product, formData: savedFor
   const stage =
     application.status === "rejected" ? "Rejected" : APPLICATION_STEPS[applicationStepIndex(application.status)];
   // Every form is shown read-only once the application has left the draft, including forms outside the application phase.
+  // The program's document template is left out: documents have their own single Documents tab.
   const templates = useMemo(
-    () => product.viewTemplates ?? product.templates,
+    () => (product.viewTemplates ?? product.templates).filter((template) => template.propertyType !== "DocumentProperty"),
     [product.viewTemplates, product.templates]
   );
   const firstTab = templates[0]?.code ?? "";
+  // The documents this customer may see, read from the server. Other people's uploads are not sent to the customer.
+  const documentsQuery = useQuery({
+    queryKey: ["application-documents", application.id],
+    queryFn: () => applicationService.listDocuments(application.id),
+  });
+  const documents = documentsQuery.data ?? [];
 
   return (
     <div className="bg-background">
@@ -173,23 +181,33 @@ export function ApplicationViewScreen({ application, product, formData: savedFor
           </div>
         </section>
 
-        {hasFormData && templates.length > 0 ? (
-          <Tabs defaultValue={firstTab} className="w-full">
+        {(hasFormData && templates.length > 0) || documents.length > 0 ? (
+          <Tabs defaultValue={hasFormData && templates.length > 0 ? firstTab : "documents"} className="w-full">
             {/* Underline tabs, as on the document page. The bar scrolls sideways on phones. */}
             <div className="scroll -mx-1 overflow-x-auto px-1">
               <TabsList aria-label="Application sections" className="min-w-max">
-                {templates.map((template) => (
+                {hasFormData && templates.map((template) => (
                   <TabsTrigger key={template.code} value={template.code} className="text-[13px] font-semibold">
                     {template.title}
                   </TabsTrigger>
                 ))}
+                {documents.length > 0 && (
+                  <TabsTrigger value="documents" className="text-[13px] font-semibold">
+                    Documents
+                  </TabsTrigger>
+                )}
               </TabsList>
             </div>
-            {templates.map((template) => (
+            {hasFormData && templates.map((template) => (
               <TabsContent key={template.code} value={template.code} className="pt-5">
                 <ApplicationFormSummary templates={[template]} formData={formData} />
               </TabsContent>
             ))}
+            {documents.length > 0 && (
+              <TabsContent value="documents" className="pt-5">
+                <DocumentsList applicationId={application.id} documents={documents} version={application.version} />
+              </TabsContent>
+            )}
           </Tabs>
         ) : (
           <div className="rounded-xl border border-border bg-card p-8 text-center shadow-sm">

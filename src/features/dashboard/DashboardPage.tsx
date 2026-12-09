@@ -49,6 +49,7 @@ const VERB: Record<ApplicationStatus, string> = {
   draft: "draft created",
   submitted: "submitted for review",
   under_review: "is in review",
+  info_requested: "needs your action",
   approved: "approved",
   rejected: "was rejected",
   disbursed: "was disbursed",

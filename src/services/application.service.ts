@@ -4,6 +4,7 @@ import { parseApiError } from "@/lib/api-error";
 import { sleep } from "@/lib/utils";
 import { isDemoEnabled } from "@/lib/demo";
 import type {
+  DocumentItem,
   LoanApplication,
   ApplicationMemoStatus,
   ApplicationSummary,
@@ -19,7 +20,7 @@ import type {
 } from "@/types";
 import { MOCK_APPLICATIONS, MOCK_SUMMARY, LOAN_FORM_TEMPLATES } from "./mock-data";
 import { fetchTenantPrograms, programService } from "./program.service";
-import { isStoredFileReference } from "./file-storage.service";
+import { fileStorageService, isStoredFileReference, triggerDownload } from "./file-storage.service";
 import { normalizeAddressValue } from "@/utils/address-field";
 import {
   assignDeep,
@@ -467,6 +468,7 @@ export function formDataToApplicationProperties(
 
 interface BackendApplication {
   id: string;
+  version?: number;
   programId: string;
   programCode?: string;
   programName?: string;
@@ -530,6 +532,8 @@ function memoFileName(header: unknown, fallback: string): string {
 
 function mapStatus(status: string): ApplicationStatus {
   const normalized = status.toLowerCase();
+  // SANCTIONED is what the partner sets; the customer sees it as approved.
+  if (normalized === "sanctioned") return "approved";
   const valid: ApplicationStatus[] = [
     "draft",
     "submitted",
@@ -537,6 +541,7 @@ function mapStatus(status: string): ApplicationStatus {
     "approved",
     "rejected",
     "disbursed",
+    "info_requested",
   ];
   return valid.includes(normalized as ApplicationStatus)
     ? (normalized as ApplicationStatus)
@@ -581,6 +586,7 @@ function mapApplication(app: BackendApplication, loanType?: string): LoanApplica
   const programName = resolveLoanType(app, loanType);
   return {
     id: app.id,
+    version: typeof app.version === "number" ? app.version : undefined,
     applicationNumber: app.applicationNumber,
     loanType: programName,
     programName,
@@ -692,6 +698,47 @@ export const applicationService = {
         if (!app) throw { message: "Application not found", status: 404 };
         return app;
       }
+      throw parseApiError(error);
+    }
+  },
+
+  /**
+   * Uploads the file for a document the partner asked for, or uploads it again after a rejection. The file is stored
+   * first, then attached to the requested entry.
+   */
+  async uploadRequestedDocument(applicationId: string, entryId: string, file: File, expectedVersion?: number): Promise<void> {
+    const stored = await fileStorageService.upload(file, { applicationId });
+    try {
+      await apiClient.post(
+        `/api/applications/${encodeURIComponent(applicationId)}/documents/${encodeURIComponent(entryId)}/upload`,
+        { file: stored, expectedVersion },
+      );
+    } catch (error) {
+      throw parseApiError(error);
+    }
+  },
+
+  /** Every document on the application that this customer may see: their uploads, lead files and open requests. */
+  async listDocuments(applicationId: string): Promise<DocumentItem[]> {
+    try {
+      const { data } = await apiClient.get<DocumentItem[]>(
+        `/api/applications/${encodeURIComponent(applicationId)}/documents`,
+      );
+      return data;
+    } catch (error) {
+      throw parseApiError(error);
+    }
+  },
+
+  /** Downloads one document the customer may see. */
+  async openDocument(applicationId: string, item: DocumentItem): Promise<void> {
+    try {
+      const { data } = await apiClient.get<Blob>(
+        `/api/applications/${encodeURIComponent(applicationId)}/documents/${encodeURIComponent(item.id)}/content`,
+        { responseType: "blob" },
+      );
+      triggerDownload(data, item.fileName ?? "document");
+    } catch (error) {
       throw parseApiError(error);
     }
   },
