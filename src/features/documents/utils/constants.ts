@@ -1,3 +1,17 @@
+import type { SharePurposeCode } from "../types";
+
+/** Reasons offered when sharing a document. The codes match the backend SharePurpose enum. */
+export const SHARE_PURPOSES: { value: SharePurposeCode; label: string }[] = [
+  { value: "LOAN_REVIEW", label: "Loan eligibility review" },
+  { value: "TAX_SUPPORT", label: "Tax filing support" },
+  { value: "ADDRESS_CHECK", label: "Address verification" },
+  { value: "BANK_ANALYSIS", label: "Bank statement analysis" },
+];
+
+export function sharePurposeLabel(value?: SharePurposeCode | null): string {
+  return SHARE_PURPOSES.find((purpose) => purpose.value === value)?.label ?? "Not recorded";
+}
+
 export const EXPIRY_PRESETS = [
   { value: "1", label: "1 day" },
   { value: "7", label: "7 days" },

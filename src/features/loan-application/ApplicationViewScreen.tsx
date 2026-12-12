@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ChevronRight, FileText } from "lucide-react";
 import { ApplicationFormSummary } from "@/features/loan-application/ReviewScreen";
 import { ApplicationStatusBadge } from "@/features/applications/ApplicationStatusBadge";
+import { documentSpecsFromConfiguration, documentSpecsFromTemplates } from "@/features/documents/utils/document-spec";
 import { DocumentsList } from "@/features/applications/RequestedDocumentsSection";
 import {
   APPLICATION_STEPS,
@@ -100,6 +101,15 @@ export function ApplicationViewScreen({ application, product, formData: savedFor
     queryFn: () => applicationService.listDocuments(application.id),
   });
   const documents = documentsQuery.data ?? [];
+  // Labels, descriptions and upload rules come from the document list in the lead's configuration.
+  // Applications with no linked lead fall back to the document fields of the program's own template.
+  const documentSpecs = useMemo(
+    () => ({
+      ...documentSpecsFromTemplates(product.viewTemplates ?? product.templates),
+      ...documentSpecsFromConfiguration(leadQuery.data?.configuration),
+    }),
+    [leadQuery.data?.configuration, product.viewTemplates, product.templates]
+  );
 
   return (
     <div className="bg-background">
@@ -205,7 +215,12 @@ export function ApplicationViewScreen({ application, product, formData: savedFor
             ))}
             {documents.length > 0 && (
               <TabsContent value="documents" className="pt-5">
-                <DocumentsList applicationId={application.id} documents={documents} version={application.version} />
+                <DocumentsList
+                  applicationId={application.id}
+                  documents={documents}
+                  version={application.version}
+                  specs={documentSpecs}
+                />
               </TabsContent>
             )}
           </Tabs>

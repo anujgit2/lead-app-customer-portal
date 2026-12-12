@@ -9,6 +9,7 @@ import {
   getDigiLockerAuthorizationUrl,
   getDigiLockerConnection,
   getDocument,
+  getDocumentHistory,
   getTypes,
   importDocument,
   linkDocumentProfile,
@@ -23,7 +24,7 @@ import type { CreateShareBody, DocumentFilters, ImportDocumentInput, PreviewVers
 import type { DocumentProfileRelation } from "@/types";
 import { newIdempotencyKey } from "../utils/upload";
 
-function retryDocumentQuery(failureCount: number, error: unknown): boolean {
+export function retryDocumentQuery(failureCount: number, error: unknown): boolean {
   const status = parseApiError(error).status;
   if (status === 401 || status === 403 || status === 404 || status === 410) return false;
   return failureCount < 2;
@@ -62,6 +63,15 @@ export function useVersionPreview(input: PreviewVersionInput, enabled: boolean) 
     queryFn: () => previewVersion(input),
     enabled,
     retry: false,
+  });
+}
+
+export function useDocumentHistory(documentId: string, enabled = true) {
+  return useQuery({
+    queryKey: ["document-history", documentId],
+    queryFn: () => getDocumentHistory(documentId),
+    enabled: enabled && documentId.length > 0,
+    retry: retryDocumentQuery,
   });
 }
 

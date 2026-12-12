@@ -1,5 +1,6 @@
 import { z } from "zod";
-import type { CreateShareBody } from "../types";
+import type { CreateShareBody, SharePurposeCode } from "../types";
+import { SHARE_PURPOSES } from "./constants";
 import { toE164 } from "./phone";
 
 export const shareFormSchema = z
@@ -15,6 +16,9 @@ export const shareFormSchema = z
     expiresInDays: z.enum(["1", "7", "30"]),
     allowDownload: z.boolean(),
     password: z.string().max(128),
+    purpose: z
+      .string()
+      .refine((value) => SHARE_PURPOSES.some((purpose) => purpose.value === value), "Choose why you are sharing this document"),
   })
   .superRefine((value, ctx) => {
     if (value.phone && !toE164(value.phone)) {
@@ -42,6 +46,7 @@ export const SHARE_FORM_DEFAULTS: ShareFormValues = {
   expiresInDays: "7",
   allowDownload: true,
   password: "",
+  purpose: "",
 };
 
 export function toSharePayload(value: ShareFormValues): CreateShareBody {
@@ -52,6 +57,8 @@ export function toSharePayload(value: ShareFormValues): CreateShareBody {
     expiresInDays: Number(value.expiresInDays) as 1 | 7 | 30,
     allowDownload: value.allowDownload,
     password: value.password ? value.password : undefined,
+    // The schema only lets through values from the purpose list, so this is one of the SharePurposeCode values.
+    purpose: value.purpose as SharePurposeCode,
   };
 }
 

@@ -238,6 +238,17 @@
     padding: 0 12px;
     font-size: 13px;
   }
+  /* Compact action inside a card row, e.g. View, Download, Replace on a document. */
+  .btn.xs {
+    min-height: 28px;
+    padding: 0 10px;
+    font-size: 12px;
+    gap: 5px;
+  }
+  .btn.xs svg {
+    width: 13px;
+    height: 13px;
+  }
   .btn.lg {
     min-height: 40px;
     font-size: 14px;
@@ -254,6 +265,74 @@
   .btn.soft:hover {
     border-color: transparent;
     background: color-mix(in srgb, var(--ap-primary) 14%, var(--ap-surface));
+  }
+
+  /* A card tinted by status. Tones match .pill. */
+  .ap-doc.ok {
+    background: color-mix(in srgb, var(--ap-ok-soft) 35%, var(--ap-surface));
+  }
+  .ap-doc.warn {
+    background: color-mix(in srgb, var(--ap-warn-soft) 35%, var(--ap-surface));
+  }
+  .ap-doc.bad {
+    background: color-mix(in srgb, var(--ap-danger-soft) 35%, var(--ap-surface));
+  }
+
+  /* Uploaded file name, highlighted, with a type icon. */
+  .ap-file {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 3px 9px;
+    border-radius: 7px;
+    background: var(--ap-primary-soft);
+    color: var(--ap-primary);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .ap-file svg {
+    width: 14px;
+    height: 14px;
+    flex: none;
+  }
+
+  /* Document title coloured by its type. Tones come from utils/document-type-tone.ts. */
+  .ap-doc-title.ok {
+    color: var(--ap-ok);
+  }
+  .ap-doc-title.warn {
+    color: var(--ap-warn);
+  }
+  .ap-doc-title.info {
+    color: var(--ap-info);
+  }
+
+  /* Document-type chip. The tone for each type comes from utils/document-type-tone.ts. */
+  .ap-ext {
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+    background: var(--ap-subtle);
+    color: var(--ap-text-2);
+  }
+  .ap-ext.ok {
+    background: var(--ap-ok-soft);
+    color: var(--ap-ok);
+  }
+  .ap-ext.warn {
+    background: var(--ap-warn-soft);
+    color: var(--ap-warn);
+  }
+  .ap-ext.bad {
+    background: var(--ap-danger-soft);
+    color: var(--ap-danger);
+  }
+  .ap-ext.info {
+    background: var(--ap-info-soft);
+    color: var(--ap-info);
   }
 
   /* Page header: title, one-line description, actions on the right. */

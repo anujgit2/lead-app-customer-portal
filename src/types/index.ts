@@ -140,6 +140,12 @@ export interface DocumentItem {
   open: boolean;
   /** True when a file is attached, so it can be viewed. */
   hasFile: boolean;
+  /** Plain-language reason the document is needed. Shown when the backend sends it. */
+  description?: string;
+  /** True when the document is not required to submit. Counted out of the progress bar. */
+  optional?: boolean;
+  /** ISO date the document stops being valid. Drives the expiry warning when sent. */
+  expiresAt?: string;
 }
 
 export interface LoanApplication {
@@ -507,11 +513,22 @@ export interface PaginatedResponse<T> {
   totalPages: number;
 }
 
+/** One problem from a validation trigger. The code is stable; use it, not the message, to tell problems apart. */
+export interface ValidationIssue {
+  code: string;
+  message: string;
+  severity: "error" | "warning";
+  formId?: string | null;
+  fieldPath?: string | null;
+}
+
 export interface ApiError {
   message: string;
   code?: string;
   status?: number;
   errors?: Record<string, string[]>;
+  /** Set when a submit was blocked by validation. */
+  issues?: ValidationIssue[];
 }
 
 // ─── KYC / Integration Types ───────────────────────────────────────────────────

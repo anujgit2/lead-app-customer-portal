@@ -11,6 +11,7 @@ import { parseApiError } from "@/lib/api-error";
 import { propertiesToFormData } from "@/services/application.service";
 import { leadService, leadWizardBackend, type LeadDetail } from "@/services/lead.service";
 import { normalizeTemplateAuto } from "@/utils/template-mapper";
+import { documentSpecsFromConfiguration } from "@/features/documents/utils/document-spec";
 import { RequestedDocumentsChecklist } from "@/features/leads/RequestedDocumentsChecklist";
 import { agentEditedForms } from "@/utils/lead-provenance";
 import type { LoanApplication } from "@/types";
@@ -99,13 +100,22 @@ export function LeadViewPage() {
   }
 
   if (lead.data.submitted) {
-    // The same read-only application view used for stored applications.
+    // The same read-only application view used for stored applications. Documents the partner asks for after
+    // submission are attached here, above it.
     return (
-      <ApplicationViewScreen
-        application={leadAsApplication(leadId, lead.data)}
-        product={product}
-        formData={initialFormData}
-      />
+      <>
+        <RequestedDocumentsChecklist
+          leadId={leadId}
+          rows={lead.data.requestedDocuments ?? []}
+          specs={documentSpecsFromConfiguration(lead.data.configuration)}
+          onChanged={() => void lead.refetch()}
+        />
+        <ApplicationViewScreen
+          application={leadAsApplication(leadId, lead.data)}
+          product={product}
+          formData={initialFormData}
+        />
+      </>
     );
   }
 
@@ -129,7 +139,7 @@ export function LeadViewPage() {
       <RequestedDocumentsChecklist
         leadId={leadId}
         rows={lead.data.requestedDocuments ?? []}
-        properties={lead.data.properties}
+        specs={documentSpecsFromConfiguration(lead.data.configuration)}
         onChanged={() => void lead.refetch()}
       />
     <FormWizard

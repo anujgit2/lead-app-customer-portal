@@ -2,8 +2,10 @@ import type { LinkedDocumentProfile } from "@/types";
 import { toPublicShareLink } from "../shared-recipient/links";
 import type {
   ActivityPage,
+  SharePurposeCode,
   CreateShareResult,
   DigiLockerConnection,
+  DocumentHistoryEvent,
   DigiLockerDocument,
   DocumentDetail,
   DocumentSource,
@@ -327,7 +329,16 @@ export function normalizeShare(raw: unknown, now = Date.now()): ShareSummary | n
     downloadCount: pickNumber(raw, ["downloadCount", "downloads"]) ?? 0,
     lastOpenedAt: pick(raw, ["lastOpenedAt", "lastViewedAt"]) || undefined,
     url: shareLink(raw),
+    purpose: sharePurposeOf(pick(raw, ["purpose"])),
   };
+}
+
+const SHARE_PURPOSES: readonly SharePurposeCode[] = ["LOAN_REVIEW", "TAX_SUPPORT", "ADDRESS_CHECK", "BANK_ANALYSIS"];
+
+/** Shares made before purposes were recorded have none, so they come back as null. */
+function sharePurposeOf(value: string): SharePurposeCode | null {
+  const code = value.toUpperCase() as SharePurposeCode;
+  return SHARE_PURPOSES.includes(code) ? code : null;
 }
 
 export function normalizeShares(data: unknown, now = Date.now()): ShareSummary[] {
@@ -350,6 +361,28 @@ export function normalizeActivity(raw: unknown, index: number): ShareActivity | 
     contactMasked: maskContact(pick(raw, ["contactMasked", "maskedContact", "contact", "destination"])),
     reason: pick(raw, ["reason", "detail"]) || undefined,
   };
+}
+
+function normalizeHistoryEvent(raw: unknown, index: number): DocumentHistoryEvent | null {
+  if (!isRecord(raw)) return null;
+  const eventType = pick(raw, ["eventType", "type"]).toUpperCase();
+  if (!eventType) return null;
+  const details = isRecord(raw.details) ? raw.details : {};
+  return {
+    id: pick(raw, ["id"]) || `${eventType}:${index}`,
+    eventType,
+    occurredAt: pick(raw, ["occurredAt", "createdAt"]),
+    target: pick(details, ["target"]).toUpperCase() || undefined,
+    targetName: pick(details, ["targetName"]) || undefined,
+    agentName: pick(details, ["agentName"]) || undefined,
+  };
+}
+
+/** The document's own history, oldest first, as the server lists it. */
+export function normalizeDocumentHistory(data: unknown): DocumentHistoryEvent[] {
+  return asList(data, ["items", "events", "activity", "content"])
+    .map((item, index) => normalizeHistoryEvent(item, index))
+    .filter((item): item is DocumentHistoryEvent => item !== null);
 }
 
 export function normalizeActivityPage(data: unknown): ActivityPage {

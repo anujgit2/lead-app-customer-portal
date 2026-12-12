@@ -5,6 +5,7 @@ import type { DocumentProfileRelation } from "@/types";
 import type {
   ActivityPage,
   CreateShareBody,
+  DocumentHistoryEvent,
   CreateShareResult,
   DigiLockerConnection,
   DigiLockerDocument,
@@ -20,6 +21,7 @@ import type {
 import { fileNameFromContentDisposition } from "../utils/format";
 import {
   normalizeActivityPage,
+  normalizeDocumentHistory,
   normalizeCreateShareResult,
   normalizeDigiLockerConnection,
   normalizeDigiLockerDocuments,
@@ -189,6 +191,7 @@ export async function createShare(id: string, body: CreateShareBody): Promise<Cr
     recipientName: body.recipientName,
     expiresInDays: body.expiresInDays,
     allowDownload: body.allowDownload,
+    purpose: body.purpose,
     ...(body.email ? { email: body.email } : {}),
     ...(body.phone ? { phone: body.phone } : {}),
     ...(body.password ? { password: body.password } : {}),
@@ -201,6 +204,11 @@ export async function createShare(id: string, body: CreateShareBody): Promise<Cr
 export async function listShares(id: string): Promise<ShareSummary[]> {
   const response = await apiClient.get(`/api/documents/${encodeURIComponent(id)}/shares`);
   return normalizeShares(response.data);
+}
+
+export async function getDocumentHistory(id: string): Promise<DocumentHistoryEvent[]> {
+  const response = await apiClient.get(`/api/documents/${encodeURIComponent(id)}/activity`);
+  return normalizeDocumentHistory(response.data);
 }
 
 export async function getActivity(

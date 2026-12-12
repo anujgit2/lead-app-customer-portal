@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { useShareActivity } from "../api/queries";
 import type { ShareSummary } from "../types";
 import { formatDisplayDate } from "../utils/format";
+import { sharePurposeLabel } from "../utils/constants";
 import { ActivityTimeline } from "./ActivityTimeline";
 import { StatusPill } from "./StatusPill";
 
@@ -28,6 +29,7 @@ function initials(name: string): string {
 
 function shareSubtitle(share: ShareSummary): string {
   const contact = share.email || share.phone || (share.linkOnly ? "Link only" : "");
+  const purpose = sharePurposeLabel(share.purpose);
   const version = share.version ? `v${share.version} only` : "Latest version";
   let expiry = "";
   if (share.status === "REVOKED") expiry = "Access removed";
@@ -36,7 +38,7 @@ function shareSubtitle(share: ShareSummary): string {
   } else if (share.expiresAt) {
     expiry = `Expires ${formatDisplayDate(share.expiresAt)}`;
   }
-  return [contact, version, expiry].filter(Boolean).join(" · ");
+  return [contact, purpose, version, expiry].filter(Boolean).join(" · ");
 }
 
 function countWord(count: number, singular: string, plural: string): string {

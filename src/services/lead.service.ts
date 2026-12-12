@@ -1,5 +1,6 @@
 import { apiClient } from "@/lib/axios";
-import { fileStorageService } from "@/services/file-storage.service";
+import { parseApiError } from "@/lib/api-error";
+import { validateUploadFile } from "@/features/documents/utils/upload";
 import { formDataToApplicationProperties } from "@/services/application.service";
 import type { WizardBackend } from "@/features/loan-application/FormWizard";
 import type { ApplicationProperty, DraftApplication, FormTemplate } from "@/types";
@@ -85,22 +86,45 @@ export const leadService = {
    * Uploads a file the partner asked for and attaches it to the lead's documents. The current documents are
    * kept, and the new file is added with the requested document's code as its type.
    */
-  async attachRequestedDocument(
+  async uploadRequestedDocument(leadId: string, documentCode: string, file: File): Promise<void> {
+    const problem = validateUploadFile(file);
+    if (problem) throw new Error(problem);
+    const formData = new FormData();
+    formData.append("file", file);
+    try {
+      await apiClient.post(
+        `/api/customer/leads/${encodeURIComponent(leadId)}/requested-documents/${encodeURIComponent(documentCode)}/upload`,
+        formData,
+        {
+          timeout: 120_000,
+          transformRequest: [
+            (body: FormData, headers) => {
+              if (headers && typeof headers.delete === "function") headers.delete("Content-Type");
+              return body;
+            },
+          ],
+        },
+      );
+    } catch (error) {
+      throw parseApiError(error);
+    }
+  },
+
+  /** Attaches a version already on the customer's dashboard to a requested document. No file is uploaded again. */
+  async linkRequestedDocument(
     leadId: string,
     documentCode: string,
-    file: File,
-    currentProperties: ApplicationProperty[],
+    documentId: string,
+    versionNo: number,
   ): Promise<void> {
-    const stored = await fileStorageService.upload(file, { applicationId: leadId });
-    const existing = currentProperties.find((property) => property.name === "documents");
-    const documents = Array.isArray(existing?.value) ? existing.value : [];
-    await leadService.saveProperties(leadId, [
-      {
-        type: "DocumentProperty",
-        name: "documents",
-        value: [...documents, { ...stored, type: documentCode, uploadedAt: new Date().toISOString() }],
-      },
-    ]);
+    try {
+      await apiClient.post(
+        `/api/customer/leads/${encodeURIComponent(leadId)}/requested-documents/${encodeURIComponent(documentCode)}/attach`,
+        { documentId, versionNo },
+      );
+    } catch (error) {
+      throw parseApiError(error);
+    }
   },
 
   async submit(leadId: string): Promise<void> {

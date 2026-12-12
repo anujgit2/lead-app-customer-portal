@@ -11,11 +11,12 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { parseApiError } from "@/lib/api-error";
 import { cn, formatFileSize } from "@/lib/utils";
-import { useDocument, useDocumentTypes, useDocuments } from "../api/queries";
+import { useDocument, useDocumentHistory, useDocumentTypes, useDocuments } from "../api/queries";
 import type { DocumentDetail, PortalDocument } from "../types";
 import { UploadDialog } from "../components/UploadDialog";
 import { SelectionPanel } from "../components/SelectionPanel";
-import { categoryKey, categoryLabel, formatDisplayDateTime } from "../utils/format";
+import { ConsentSharingPanel } from "../components/ConsentSharingPanel";
+import { categoryKey, categoryLabel, formatDisplayDateTime, historyEventLabel } from "../utils/format";
 import {
   STATUS_NOT_REPORTED,
   buildWorkspaceTiles,
@@ -31,6 +32,14 @@ import {
 } from "../utils/workspace";
 
 type PanelTab = "details" | "activity" | "operations";
+
+/** The dashboard shows either the document workspace or the consent and sharing list. */
+type DashboardView = "documents" | "consent";
+
+const VIEW_OPTIONS: { id: DashboardView; label: string }[] = [
+  { id: "documents", label: "Documents" },
+  { id: "consent", label: "Consent and sharing" },
+];
 
 const PANEL_TABS: { id: PanelTab; label: string }[] = [
   { id: "details", label: "Details" },
@@ -181,6 +190,35 @@ function ActivityTab({ detail, loading, failed }: { detail?: DocumentDetail | nu
         </li>
       ))}
     </ol>
+  );
+}
+
+/** Who the file was added to or shared with, from the document's own audit log. */
+function SharingHistory({ documentId }: { documentId: string }) {
+  const history = useDocumentHistory(documentId);
+  const events = history.data ?? [];
+  return (
+    <section className="mt-5 flex flex-col gap-2" aria-labelledby="sharing-history-title">
+      <h3 id="sharing-history-title" className="text-[12px] font-semibold text-muted-foreground">
+        Sharing history
+      </h3>
+      {history.isLoading ? (
+        <p className="text-[13px] text-muted-foreground">Loading sharing history…</p>
+      ) : history.isError ? (
+        <p className="text-[13px] text-danger-strong">We could not load the sharing history.</p>
+      ) : events.length === 0 ? (
+        <p className="text-[13px] text-muted-foreground">Not shared with a lead or application yet.</p>
+      ) : (
+        <ol className="flex flex-col gap-3" aria-label="Sharing history">
+          {events.map((event) => (
+            <li key={event.id} className="flex flex-col gap-0.5 border-l-2 border-border pl-3">
+              <span className="text-[13px] font-semibold text-foreground">{historyEventLabel(event)}</span>
+              <span className="text-[12px] text-muted-foreground">{formatDisplayDateTime(event.occurredAt)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   );
 }
 
@@ -336,6 +374,7 @@ export function DocumentDashboardPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [panelTab, setPanelTab] = useState<PanelTab>("details");
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [view, setView] = useState<DashboardView>("documents");
 
   const counts = useMemo(() => countByTile(all, tiles), [all, tiles]);
   const tileDocuments = useMemo(() => all.filter((document) => tileIdFor(document) === activeTile), [all, activeTile]);
@@ -395,8 +434,26 @@ export function DocumentDashboardPage() {
           <h1>Documents</h1>
           <p>Upload, organize, view and manage your documents in one place.</p>
         </div>
+        <div className="inline-flex max-w-full gap-0.5 overflow-x-auto rounded-md bg-muted p-[3px]" role="group" aria-label="Dashboard view">
+          {VIEW_OPTIONS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              aria-pressed={view === option.id}
+              onClick={() => setView(option.id)}
+              className={cn(
+                "inline-flex h-7 shrink-0 items-center rounded-sm px-3 text-[13px] font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground",
+                view === option.id && "bg-card text-foreground shadow-sm",
+              )}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
       </div>
 
+      {view === "documents" ? (
+      <>
       <TileScroller label="Document categories" count={tiles.length}>
         {tiles.map((tile) => (
           <CategoryTile
@@ -569,7 +626,10 @@ export function DocumentDashboardPage() {
               </div>
               {panelTab === "details" ? <DetailsTab document={focused} /> : null}
               {panelTab === "activity" ? (
-                <ActivityTab detail={detail.data} loading={detail.isLoading && !detail.data} failed={detail.isError} />
+                <>
+                  <ActivityTab detail={detail.data} loading={detail.isLoading && !detail.data} failed={detail.isError} />
+                  {detail.data ? <SharingHistory documentId={detail.data.id} /> : null}
+                </>
               ) : null}
               {panelTab === "operations" ? <OperationsTab /> : null}
               <SelectionPanel
@@ -584,6 +644,11 @@ export function DocumentDashboardPage() {
           )}
         </aside>
       </div>
+
+      </>
+      ) : (
+        <ConsentSharingPanel documents={all} documentsLoading={loading} />
+      )}
 
       <UploadDialog
         open={uploadOpen}

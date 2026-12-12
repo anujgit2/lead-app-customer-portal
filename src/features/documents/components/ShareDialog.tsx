@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { Check, Copy, FileText, Link2, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,9 +18,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { parseApiError } from "@/lib/api-error";
 import { createShare } from "../api/documentsApi";
-import { DOCUMENT_DIALOG_CLASS, EXPIRY_PRESETS } from "../utils/constants";
+import { DOCUMENT_DIALOG_CLASS, EXPIRY_PRESETS, SHARE_PURPOSES } from "../utils/constants";
 import { toPublicShareLink } from "../shared-recipient/links";
 import { shareBatchMessage } from "../utils/format";
 import { SHARE_FORM_DEFAULTS, shareFormSchema, toSharePayload, type ShareFormValues } from "../utils/validation";
@@ -89,6 +90,8 @@ function ShareDialogForm({ onOpenChange, documents }: Omit<ShareDialogProps, "op
   });
 
   const emailError = form.formState.errors.email?.message;
+  const purpose = useWatch({ control: form.control, name: "purpose" });
+  const purposeError = form.formState.errors.purpose?.message;
 
   const copyText = async (key: string, value: string) => {
     if (!value) return;
@@ -353,6 +356,30 @@ function ShareDialogForm({ onOpenChange, documents }: Omit<ShareDialogProps, "op
                 {form.formState.errors.recipientName ? (
                   <p className="text-sm text-destructive">{form.formState.errors.recipientName.message}</p>
                 ) : null}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor={`${formId}-purpose`}>Why are you sharing?</Label>
+                <Select
+                  value={purpose}
+                  onValueChange={(value) => form.setValue("purpose", value, { shouldValidate: true })}
+                >
+                  <SelectTrigger
+                    id={`${formId}-purpose`}
+                    className="h-11 w-full"
+                    aria-invalid={!!purposeError}
+                  >
+                    <SelectValue placeholder="Choose a purpose" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SHARE_PURPOSES.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {purposeError ? <p className="text-sm text-destructive">{purposeError}</p> : null}
               </div>
 
               <div className="space-y-1.5">

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { normalizeDocumentDetail, normalizeDocumentList, normalizeShares } from "../api/normalize";
+import { normalizeDocumentDetail, normalizeDocumentHistory, normalizeDocumentList, normalizeShares } from "../api/normalize";
 import {
   activityEventLabel,
   deriveShareStatus,
   filterDocuments,
+  historyEventLabel,
   maskEmail,
   maskPhone,
   previewKind,
@@ -57,7 +58,13 @@ describe("share form", () => {
     expiresInDays: "7" as const,
     allowDownload: true,
     password: "",
+    purpose: "LOAN_REVIEW",
   };
+
+  it("requires a purpose from the list", () => {
+    assert.equal(shareFormSchema.safeParse({ ...base, email: "a@b.co", purpose: "" }).success, false);
+    assert.equal(shareFormSchema.safeParse({ ...base, email: "a@b.co", purpose: "GOSSIP" }).success, false);
+  });
 
   it("requires an email address", () => {
     const result = shareFormSchema.safeParse(base);
@@ -75,6 +82,7 @@ describe("share form", () => {
       expiresInDays: 7,
       allowDownload: true,
       password: undefined,
+      purpose: "LOAN_REVIEW",
     });
   });
 
@@ -144,6 +152,27 @@ describe("sharing status and activity", () => {
       assert.equal(copy.title.toLowerCase().includes("token"), false);
       assert.equal(copy.message.toLowerCase().includes("token"), false);
     }
+  });
+});
+
+describe("document history", () => {
+  it("normalizes the audit log and names who the file was shared with", () => {
+    const events = normalizeDocumentHistory([
+      { id: 1, eventType: "UPLOADED", occurredAt: "2026-12-01T10:00:00Z", details: { target: "LEAD" } },
+      {
+        id: 2,
+        eventType: "SHARED",
+        occurredAt: "2026-12-01T10:00:01Z",
+        details: { target: "lead", targetName: "LD-1001", agentName: "Asha Rao" },
+      },
+      { id: 3, eventType: "SHARED", occurredAt: "2026-12-02T09:00:00Z", details: { target: "APPLICATION", targetName: "APP-42" } },
+      { eventType: "", occurredAt: "2026-12-02T09:00:00Z" },
+    ]);
+    assert.equal(events.length, 3);
+    assert.equal(historyEventLabel(events[0]), "Added to your documents");
+    assert.equal(historyEventLabel(events[1]), "Shared with lead LD-1001 · agent Asha Rao");
+    assert.equal(historyEventLabel(events[2]), "Shared with application APP-42");
+    assert.equal(historyEventLabel({ eventType: "REVOKED", target: "LEAD", targetName: "LD-1001" }), "Removed from lead LD-1001");
   });
 });
 

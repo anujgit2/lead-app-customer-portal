@@ -4,6 +4,9 @@ export type DocumentSource = "UPLOADED" | "DIGILOCKER";
 
 export type ShareStatus = "ACTIVE" | "EXPIRED" | "REVOKED";
 
+/** Why the customer shares a document. Mirrors the backend SharePurpose enum. */
+export type SharePurposeCode = "LOAN_REVIEW" | "TAX_SUPPORT" | "ADDRESS_CHECK" | "BANK_ANALYSIS";
+
 export type ShareEventType =
   | "SHARED"
   | "LINK_SENT"
@@ -97,6 +100,21 @@ export interface ShareSummary {
   downloadCount: number;
   lastOpenedAt?: string;
   url?: string;
+  /** Why it was shared. Null for shares made before purposes were recorded. */
+  purpose?: SharePurposeCode | null;
+}
+
+/** One entry in a document's own history: added to the dashboard, or shared with a lead or application. */
+export interface DocumentHistoryEvent {
+  id: string;
+  eventType: string;
+  occurredAt: string;
+  /** What the file was sent to: LEAD or APPLICATION. */
+  target?: string;
+  /** The lead's account id or the application's number. */
+  targetName?: string;
+  /** The agent named on the lead, when there is one. */
+  agentName?: string;
 }
 
 export interface ShareActivity {
@@ -120,6 +138,8 @@ export interface CreateShareBody {
   expiresInDays: 1 | 7 | 30;
   allowDownload: boolean;
   password?: string;
+  /** Why the document is shared. Required by the backend. */
+  purpose: SharePurposeCode;
   /** Every document in a bundle share. The path document must be one of them. */
   documentIds?: string[];
 }

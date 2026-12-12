@@ -1,4 +1,5 @@
 import type {
+  DocumentHistoryEvent,
   PortalDocument,
   ShareActivity,
   ShareStatus,
@@ -219,6 +220,23 @@ function friendlyReason(reason: string): string {
   if (known[key]) return known[key];
   if (/^[A-Z0-9_]+$/.test(key)) return key.toLowerCase().replace(/_/g, " ");
   return reason.trim();
+}
+
+/** A line in the document's history: where the file was added or sent, and to whom. */
+export function historyEventLabel(event: Pick<DocumentHistoryEvent, "eventType" | "target" | "targetName" | "agentName">): string {
+  const kind = event.target === "APPLICATION" ? "application" : event.target === "LEAD" ? "lead" : "";
+  const name = event.targetName ? ` ${event.targetName}` : "";
+  switch (event.eventType) {
+    case "UPLOADED":
+      return "Added to your documents";
+    case "SHARED":
+      if (!kind) return "Shared";
+      return `Shared with ${kind}${name}${event.agentName ? ` · agent ${event.agentName}` : ""}`;
+    case "REVOKED":
+      return kind ? `Removed from ${kind}${name}` : "Removed from sharing";
+    default:
+      return event.eventType.charAt(0) + event.eventType.slice(1).toLowerCase().replace(/_/g, " ");
+  }
 }
 
 export function activityEventLabel(event: Pick<ShareActivity, "eventType" | "channel" | "reason">): string {

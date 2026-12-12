@@ -20,7 +20,9 @@ import type {
 } from "@/types";
 import { MOCK_APPLICATIONS, MOCK_SUMMARY, LOAN_FORM_TEMPLATES } from "./mock-data";
 import { fetchTenantPrograms, programService } from "./program.service";
-import { fileStorageService, isStoredFileReference, triggerDownload } from "./file-storage.service";
+import { isStoredFileReference, triggerDownload } from "./file-storage.service";
+import { getTypes } from "@/features/documents/api/documentsApi";
+import { newIdempotencyKey, validateUploadFile } from "@/features/documents/utils/upload";
 import { normalizeAddressValue } from "@/utils/address-field";
 import {
   assignDeep,
@@ -659,6 +661,30 @@ export class OpenLeadExistsError extends Error {
   }
 }
 
+/** Links a dashboard document version to a requested item on the application. */
+async function attachRequestedDocument(
+  applicationId: string,
+  item: DocumentItem,
+  documentId: string,
+  versionNo: number,
+  expectedVersion?: number,
+): Promise<void> {
+  try {
+    await apiClient.post(
+      `/api/applications/${encodeURIComponent(applicationId)}/documents/${encodeURIComponent(item.id)}/upload`,
+      { documentId, versionNo, expectedVersion },
+    );
+  } catch (error) {
+    throw parseApiError(error);
+  }
+}
+
+/** The catalogue category and sub-category for a requested document code. Unknown codes go to Other. */
+async function requestedDocumentType(code: string): Promise<{ category: string; code: string }> {
+  const match = (await getTypes()).find((type) => type.code === code);
+  return match ? { category: match.category, code: match.code } : { category: "OTHER", code: "SUPPORTING_DOCUMENT" };
+}
+
 export const applicationService = {
   async getApplications(): Promise<LoanApplication[]> {
     try {
@@ -703,19 +729,45 @@ export const applicationService = {
   },
 
   /**
-   * Uploads the file for a document the partner asked for, or uploads it again after a rejection. The file is stored
-   * first, then attached to the requested entry.
+   * Uploads the file for a document the partner asked for, or uploads it again after a rejection. The file is stored on
+   * the customer's document dashboard first, then that version is linked to the requested entry.
    */
-  async uploadRequestedDocument(applicationId: string, entryId: string, file: File, expectedVersion?: number): Promise<void> {
-    const stored = await fileStorageService.upload(file, { applicationId });
+  async uploadRequestedDocument(applicationId: string, item: DocumentItem, file: File, expectedVersion?: number): Promise<void> {
+    const problem = validateUploadFile(file);
+    if (problem) throw new Error(problem);
+    const type = await requestedDocumentType(item.type);
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("category", type.category);
+    formData.append("subcategory", type.code);
+    let stored: { documentId: string; versionNo: number };
     try {
-      await apiClient.post(
-        `/api/applications/${encodeURIComponent(applicationId)}/documents/${encodeURIComponent(entryId)}/upload`,
-        { file: stored, expectedVersion },
-      );
+      const { data } = await apiClient.post<{ documentId: string; versionNo: number }>("/api/documents", formData, {
+        headers: { "Idempotency-Key": newIdempotencyKey() },
+        timeout: 120_000,
+        transformRequest: [
+          (body: FormData, headers) => {
+            if (headers && typeof headers.delete === "function") headers.delete("Content-Type");
+            return body;
+          },
+        ],
+      });
+      stored = data;
     } catch (error) {
       throw parseApiError(error);
     }
+    await attachRequestedDocument(applicationId, item, stored.documentId, stored.versionNo, expectedVersion);
+  },
+
+  /** Attaches a version already on the customer's dashboard to a requested item. No file is uploaded again. */
+  async linkRequestedDocument(
+    applicationId: string,
+    item: DocumentItem,
+    documentId: string,
+    versionNo: number,
+    expectedVersion?: number,
+  ): Promise<void> {
+    await attachRequestedDocument(applicationId, item, documentId, versionNo, expectedVersion);
   },
 
   /** Every document on the application that this customer may see: their uploads, lead files and open requests. */
@@ -730,15 +782,22 @@ export const applicationService = {
     }
   },
 
-  /** Downloads one document the customer may see. */
-  async openDocument(applicationId: string, item: DocumentItem): Promise<void> {
+  /** Downloads one document the customer may see, or opens it in a new tab with mode "view". */
+  async openDocument(applicationId: string, item: DocumentItem, mode: "download" | "view" = "download"): Promise<void> {
+    // Open the tab first, inside the click, so the browser does not block it as a popup.
+    const tab = mode === "view" ? window.open("", "_blank") : null;
     try {
       const { data } = await apiClient.get<Blob>(
         `/api/applications/${encodeURIComponent(applicationId)}/documents/${encodeURIComponent(item.id)}/content`,
         { responseType: "blob" },
       );
-      triggerDownload(data, item.fileName ?? "document");
+      if (tab) {
+        tab.location.href = URL.createObjectURL(data);
+      } else {
+        triggerDownload(data, item.fileName ?? "document");
+      }
     } catch (error) {
+      tab?.close();
       throw parseApiError(error);
     }
   },
