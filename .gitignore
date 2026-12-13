@@ -59,3 +59,5 @@ next-env.d.ts
 deploy/.env
 deploy/.env.*
 !deploy/.env.example
+/e2e/.auth
+/e2e/results-user

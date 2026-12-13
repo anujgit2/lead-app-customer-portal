@@ -1,5 +1,6 @@
 import type { FormData, FormField, FormSection, FormTemplate, TemplateData } from "@/types";
 import { normalizeAddressValue } from "@/utils/address-field";
+import { normalizeGroupValue } from "@/utils/group-field";
 import {
   assignDeep,
   fieldPayloadSegments,
@@ -67,6 +68,12 @@ function normalizeFieldValue(
       return Array.isArray(value) && value.length > 0 ? value : undefined;
     case "address":
       return normalizeAddressValue(value);
+    case "group":
+      return normalizeGroupValue(field, value, direction, (sub, item) =>
+        direction === "out"
+          ? applyWireTransformOutbound(sub, normalizeFieldValue(sub, item, "out"))
+          : normalizeFieldValue(sub, applyWireTransformInbound(sub, item), "in")
+      );
     default: {
       if (typeof value === "string") {
         const trimmed = field.inputFormat?.trim ? value.trim() : value;

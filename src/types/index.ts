@@ -208,7 +208,8 @@ export type FieldType =
   | "document"
   | "hidden"
   | "address"
-  | "consent";
+  | "consent"
+  | "group";
 
 /** A schema string, or a map of locale (for example `en`, `hi`) to string. */
 export type LocalizedCopy = string | Record<string, string>;
@@ -411,6 +412,16 @@ export interface FormField {
   consent?: ConsentFieldConfig;
   /** Data classification from the schema, for example `INTERNAL`. */
   sensitivity?: string;
+  /** `group` only: the fields each list item holds. The value is an array of objects keyed by sub-field name. */
+  fields?: FormField[];
+  /** `group` only: fewest items once the group is required (authored `minItems`). */
+  minItems?: number;
+  /** `group` only: most items allowed (authored `maxItems`). */
+  maxItems?: number;
+  /** `group` only: card title per item; `{index}` becomes the 1-based item number. */
+  itemLabel?: string;
+  /** `group` only: label of the button that adds an item. */
+  addButtonLabel?: string;
 }
 
 export interface FieldDependency {
@@ -625,6 +636,10 @@ export interface FieldUIConfig {
     source: string;
     label: string;
   };
+  /** `group` only: card title per item; `{index}` becomes the item number. */
+  itemLabel?: string;
+  /** `group` only: label of the button that adds an item. */
+  addButtonLabel?: string;
 }
 
 /** Input transformation and constraint configuration. */
@@ -723,6 +738,10 @@ export interface NewFormatField {
   defaultValue?: unknown;
   unit?: string;
   currency?: string;
+  /** `group` only: the fields each list item holds. */
+  fields?: NewFormatField[];
+  minItems?: number;
+  maxItems?: number;
 }
 
 /** New format section structure. */

@@ -235,6 +235,20 @@ function mapField(raw: unknown, path: string, issues: MappingIssue[]): FormField
   const requiredMinFiles =
     validation?.required && (minFiles === undefined || minFiles < 1) ? 1 : minFiles;
 
+  let groupFields: FormField[] | undefined;
+  if (type === "group") {
+    if (!Array.isArray(raw.fields) || raw.fields.length === 0) {
+      issues.push({
+        path: `${path}.fields`,
+        message: "A group field needs a non-empty fields array.",
+        severity: "error",
+      });
+    }
+    groupFields = (Array.isArray(raw.fields) ? raw.fields : [])
+      .map((sub, i) => mapField(sub, `${path}.fields[${i}]`, issues))
+      .filter((sub): sub is FormField => sub !== null);
+  }
+
   const currencySource = isPlainObject(raw.currencyFormat) ? { ...raw, ...raw.currencyFormat } : raw;
   const copyVars = collectDefinitionTokens(raw);
   const resolvedLabel = interpolateTokens(typeof label === "string" ? label : undefined, copyVars);
@@ -273,6 +287,14 @@ function mapField(raw: unknown, path: string, issues: MappingIssue[]): FormField
     currencyFormat: type === "currency" ? parseCurrencyFormat(currencySource) : undefined,
     consent: parseConsentConfig(raw, ui, labelParts.copy),
     sensitivity: type === "consent" ? asString(raw.sensitivity) : undefined,
+    fields: groupFields,
+    minItems: type === "group" ? asNumber(raw.minItems) : undefined,
+    maxItems: type === "group" ? asNumber(raw.maxItems) : undefined,
+    itemLabel: type === "group" ? interpolateTokens(asString(raw.itemLabel) ?? asString(ui.itemLabel), copyVars) : undefined,
+    addButtonLabel:
+      type === "group"
+        ? interpolateTokens(asString(raw.addButtonLabel) ?? asString(ui.addButtonLabel), copyVars)
+        : undefined,
   };
 }
 

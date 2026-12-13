@@ -150,6 +150,16 @@ function mapNewFieldToOld(
     if (typeof newField.sensitivity === "string") baseField.sensitivity = newField.sensitivity;
   }
 
+  if (newField.type === "group") {
+    baseField.fields = (newField.fields ?? []).map((sub) => mapNewFieldToOld(sub, program));
+    if (typeof newField.minItems === "number") baseField.minItems = newField.minItems;
+    if (typeof newField.maxItems === "number") baseField.maxItems = newField.maxItems;
+    const itemLabel = interpolateTokens(newField.ui?.itemLabel, copyVars);
+    if (itemLabel) baseField.itemLabel = itemLabel;
+    const addButtonLabel = interpolateTokens(newField.ui?.addButtonLabel, copyVars);
+    if (addButtonLabel) baseField.addButtonLabel = addButtonLabel;
+  }
+
   // Handle component reference (e.g., ADDRESS)
   if (newField.component) {
     const componentDef = program.components?.[newField.component];

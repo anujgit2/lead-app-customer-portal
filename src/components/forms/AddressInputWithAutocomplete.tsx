@@ -280,6 +280,7 @@ export function AddressInputWithAutocomplete({
         render={({ field }) => (
           <Input
             {...field}
+            value={field.value ?? ""}
             type="text"
             placeholder={placeholder}
             error={error}

@@ -13,10 +13,30 @@ import { Textarea } from "@/components/ui/textarea";
 import { mergeTemplateDefaults } from "@/utils/schema-builder";
 import { mergeProfileFormValues, profileDataToFormValues } from "../utils/profile-data";
 
+export interface ProfileFormTab {
+  /** `<form code>/<section code>`: unique across all of a profile's forms. */
+  value: string;
+  label: string;
+  templateCode: string;
+  sectionCode: string;
+}
+
+/** One tab per section of every form, in form order then section order. */
+export function profileFormTabs(templates: FormTemplate[]): ProfileFormTab[] {
+  return templates.flatMap((template) =>
+    template.sections.map((section) => ({
+      value: `${template.code}/${section.code}`,
+      label: section.title,
+      templateCode: template.code,
+      sectionCode: section.code,
+    }))
+  );
+}
+
 interface ProfileFormProps {
   templates: FormTemplate[];
   data?: Record<string, unknown>;
-  /** When set, the parent renders the form tabs and this form follows that selection. */
+  /** When set, the parent renders the section tabs (`profileFormTabs`) and this form follows that selection. */
   activeCode?: string;
   onActiveCodeChange?: (code: string) => void;
   submitLabel: string;
@@ -49,7 +69,8 @@ export function ProfileForm({
   draftLabel = "Save draft",
   onSubmit,
 }: ProfileFormProps) {
-  const [internalCode, setInternalCode] = useState(templates[0]?.code ?? "");
+  const tabs = useMemo(() => profileFormTabs(templates), [templates]);
+  const [internalCode, setInternalCode] = useState("");
   const [changeNote, setChangeNote] = useState("");
   const [checking, setChecking] = useState(false);
   const formRefs = useRef<Record<string, HTMLFormElement | null>>({});
@@ -66,8 +87,9 @@ export function ProfileForm({
   const collector = useRef<SubmitCollector | null>(null);
   const intent = useRef<"draft" | "complete">("complete");
   const controlled = activeCode !== undefined;
-  const selected = activeCode ?? internalCode;
-  const showTabs = !controlled && templates.length > 0;
+  const current = tabs.find((tab) => tab.value === (activeCode ?? internalCode)) ?? tabs[0];
+  const selected = current?.value ?? "";
+  const showTabs = !controlled && tabs.length > 0;
 
   const selectTab = (code: string) => {
     onActiveCodeChange?.(code);
@@ -90,13 +112,18 @@ export function ProfileForm({
     });
   };
 
-  const settle = (code: string, values: Record<string, unknown> | null) => {
-    const current = collector.current;
-    if (!current?.pending.has(code)) return;
-    current.pending.delete(code);
-    if (values) current.collected[code] = values;
-    else if (!current.invalid) current.invalid = code;
-    finish(current);
+  /** `invalidSection` is the first section of form `code` with an error; it becomes the tab to show. */
+  const settle = (code: string, values: Record<string, unknown> | null, invalidSection?: string) => {
+    const pendingSubmit = collector.current;
+    if (!pendingSubmit?.pending.has(code)) return;
+    pendingSubmit.pending.delete(code);
+    if (values) pendingSubmit.collected[code] = values;
+    else if (!pendingSubmit.invalid) {
+      const template = templates.find((item) => item.code === code);
+      const section = invalidSection ?? template?.sections[0]?.code ?? "";
+      pendingSubmit.invalid = `${code}/${section}`;
+    }
+    finish(pendingSubmit);
   };
 
   const submitAll = (next: "draft" | "complete") => {
@@ -123,25 +150,26 @@ export function ProfileForm({
       {showTabs ? (
         <Tabs value={selected} onValueChange={selectTab}>
           <OverflowTabList
-            ariaLabel="Profile forms"
+            ariaLabel="Profile sections"
             activeValue={selected}
-            tabs={templates.map((template) => ({ value: template.code, label: template.title }))}
+            tabs={tabs.map((tab) => ({ value: tab.value, label: tab.label }))}
           />
         </Tabs>
       ) : null}
 
       {templates.map((template) => (
-        <div key={template.code} hidden={template.code !== selected}>
+        <div key={template.code} hidden={template.code !== current?.templateCode}>
           <PanSearchVisibilityProvider visible={false}>
             <DynamicForm
               chrome={saveBar ? "profile" : "default"}
               template={template}
+              activeSection={template.code === current?.templateCode ? current.sectionCode : undefined}
               defaultValues={defaults[template.code]}
               formRef={(node) => {
                 formRefs.current[template.code] = node;
               }}
               onSubmit={(values) => settle(template.code, values)}
-              onInvalid={() => settle(template.code, null)}
+              onInvalid={(section) => settle(template.code, null, section)}
             />
           </PanSearchVisibilityProvider>
         </div>
@@ -169,7 +197,7 @@ export function ProfileForm({
         <div
           role="region"
           aria-label="Unsaved changes"
-          className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-40 flex w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 items-center gap-3 rounded-[14px] border border-border bg-card py-2.5 pl-4 pr-3 shadow-[var(--shadow-2)]"
+          className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-40 flex w-[min(640px,calc(100vw-2rem))] -translate-x-1/2 items-center gap-3 rounded-[14px] border border-border bg-card py-2.5 pl-4 pr-3 shadow-[var(--ap-shadow-lg)]"
         >
           <p className="min-w-0 flex-1 text-[13px] leading-[18px]">
             <b>Editing profile.</b>{" "}

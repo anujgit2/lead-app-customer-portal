@@ -22,7 +22,7 @@ import {
 } from "../api/queries";
 import { useProfileRouteId } from "@/features/documents/hooks/usePathSegment";
 import { OverflowTabList, type OverflowTabItem } from "../components/OverflowTabList";
-import { ProfileForm } from "../components/ProfileForm";
+import { ProfileForm, profileFormTabs } from "../components/ProfileForm";
 import { ProfileVersionsTab } from "../components/ProfileVersionsTab";
 import { VersionConflictDialog } from "../components/VersionConflictDialog";
 import { ProfileAvatar } from "../components/ProfileBadges";
@@ -150,7 +150,8 @@ export function ProfileDetailPage() {
   const updated = formatProfileWhen(profile.updatedAt);
   const updatedBy = profile.updatedBy || "Unknown";
   const templates = templateQuery.data ?? [];
-  const formTab = templates.some((item) => item.code === tab) ? tab : (templates[0]?.code ?? "");
+  const formTabs = profileFormTabs(templates);
+  const formTab = formTabs.some((item) => item.value === tab) ? tab : (formTabs[0]?.value ?? "");
   const selectedTab = editing ? formTab : tab || "details";
   const canEdit = profile.status === "DRAFT";
   const viewData = profileReviewFormData(templates, profile.data);
@@ -313,7 +314,8 @@ export function ProfileDetailPage() {
           <OverflowTabList
             ariaLabel="Profile sections"
             activeValue={selectedTab}
-            tabs={templates.map((item) => ({ value: item.code, label: item.title }))}
+            tabs={formTabs.map((item) => ({ value: item.value, label: item.label }))}
+            stickyTop={60}
           />
           <div className="flex flex-col gap-4">
             <ProfileForm

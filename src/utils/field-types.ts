@@ -29,6 +29,7 @@ export const KNOWN_FIELD_TYPES: ReadonlySet<FieldType | string> = new Set<FieldT
   "hidden",
   "address",
   "consent",
+  "group",
 ]);
 
 export function isKnownFieldType(type: string): boolean {

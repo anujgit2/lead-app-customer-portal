@@ -2,6 +2,7 @@ import type { FieldOption, FormData, FormField, FormTemplate, StoredFileReferenc
 import { getAddressSubfields, isPlainObject } from "@/utils/address-field";
 import { isFieldVisible } from "@/utils/rule-engine";
 import { isConsentAccepted } from "@/utils/consent";
+import { groupItemTitle } from "@/utils/group-field";
 import { isStoredFileReference } from "@/services/file-storage.service";
 import { isDocumentFieldType, isDocumentTemplate } from "@/utils/document-template";
 
@@ -87,6 +88,21 @@ export function collectReviewItems(fields: FormField[], data: Scope, ...scopes: 
         value,
         type: field.type,
         options: field.options,
+      });
+      continue;
+    }
+
+    if (field.type === "group") {
+      const rows = Array.isArray(value) ? value.filter(isPlainObject) : [];
+      rows.forEach((row, index) => {
+        const nested = collectReviewItems(field.fields ?? [], row, data, ...scopes);
+        const title = groupItemTitle(field, index);
+        for (const item of nested.items) {
+          items.push({ ...item, key: `${field.name}.${index}.${item.key}`, label: `${title} · ${item.label}` });
+        }
+        for (const doc of nested.documents) {
+          documents.push({ ...doc, key: `${field.name}.${index}.${doc.key}`, label: `${title} · ${doc.label}` });
+        }
       });
       continue;
     }

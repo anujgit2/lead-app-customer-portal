@@ -15,6 +15,15 @@ interface OverflowTabListProps {
   tabs: OverflowTabItem[];
   activeValue: string;
   ariaLabel: string;
+  /** When set, the strip pins itself this many px from the top of the viewport once it scrolls up to it. */
+  stickyTop?: number;
+}
+
+interface Pin {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
 }
 
 function TabCount({ value }: { value: number }) {
@@ -28,10 +37,13 @@ function TabCount({ value }: { value: number }) {
 const arrowClass =
   "inline-flex h-[42px] w-8 shrink-0 items-center justify-center text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-45";
 
-export function OverflowTabList({ tabs, activeValue, ariaLabel }: OverflowTabListProps) {
+export function OverflowTabList({ tabs, activeValue, ariaLabel, stickyTop }: OverflowTabListProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const placeholderRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
   const [canLeft, setCanLeft] = useState(false);
   const [canRight, setCanRight] = useState(false);
+  const [pin, setPin] = useState<Pin | null>(null);
   const signature = tabs.map((tab) => `${tab.value}:${tab.label}:${tab.count ?? ""}`).join("|");
 
   const updateEdges = useCallback(() => {
@@ -41,6 +53,37 @@ export function OverflowTabList({ tabs, activeValue, ariaLabel }: OverflowTabLis
     setCanLeft(el.scrollLeft > 1);
     setCanRight(max - el.scrollLeft > 1);
   }, []);
+
+  const updatePin = useCallback(() => {
+    if (stickyTop === undefined) return;
+    const placeholder = placeholderRef.current;
+    const bar = barRef.current;
+    if (!placeholder || !bar) return;
+
+    const box = placeholder.getBoundingClientRect();
+    if (box.top >= stickyTop) {
+      setPin((prev) => (prev === null ? prev : null));
+      return;
+    }
+
+    const height = bar.offsetHeight;
+    const parentBottom = placeholder.parentElement?.getBoundingClientRect().bottom ?? Infinity;
+    const next: Pin = {
+      top: Math.min(stickyTop, parentBottom - height),
+      left: box.left,
+      width: box.width,
+      height,
+    };
+    setPin((prev) =>
+      prev &&
+      prev.top === next.top &&
+      prev.left === next.left &&
+      prev.width === next.width &&
+      prev.height === next.height
+        ? prev
+        : next
+    );
+  }, [stickyTop]);
 
   useEffect(() => {
     const el = scrollerRef.current;
@@ -71,6 +114,17 @@ export function OverflowTabList({ tabs, activeValue, ariaLabel }: OverflowTabLis
   }, [signature, updateEdges]);
 
   useEffect(() => {
+    if (stickyTop === undefined) return;
+    updatePin();
+    window.addEventListener("scroll", updatePin, { passive: true });
+    window.addEventListener("resize", updatePin);
+    return () => {
+      window.removeEventListener("scroll", updatePin);
+      window.removeEventListener("resize", updatePin);
+    };
+  }, [stickyTop, updatePin, signature, activeValue]);
+
+  useEffect(() => {
     const el = scrollerRef.current;
     if (!el) return;
     const active = el.querySelector<HTMLElement>('[data-state="active"]');
@@ -93,41 +147,55 @@ export function OverflowTabList({ tabs, activeValue, ariaLabel }: OverflowTabLis
   const overflows = canLeft || canRight;
 
   return (
-    <div className="flex w-full min-w-0 items-end border-b border-border">
-      {overflows ? (
-        <button
-          type="button"
-          aria-label="Scroll tabs left"
-          disabled={!canLeft}
-          onClick={() => scrollByDirection(-1)}
-          className={arrowClass}
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </button>
-      ) : null}
-      <TabsList
-        ref={scrollerRef}
-        aria-label={ariaLabel}
-        className="no-scrollbar w-auto min-w-0 flex-1 overflow-x-auto border-b-0"
+    <div
+      ref={placeholderRef}
+      className="w-full min-w-0"
+      style={pin ? { height: pin.height } : undefined}
+    >
+      <div
+        ref={barRef}
+        className="flex w-full min-w-0 items-end border-b border-border bg-background"
+        style={
+          pin
+            ? { position: "fixed", top: pin.top, left: pin.left, width: pin.width, zIndex: 30 }
+            : undefined
+        }
       >
-        {tabs.map((tab) => (
-          <TabsTrigger key={tab.value} value={tab.value} className="shrink-0 after:bottom-0">
-            {tab.label}
-            {typeof tab.count === "number" ? <TabCount value={tab.count} /> : null}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-      {overflows ? (
-        <button
-          type="button"
-          aria-label="Scroll tabs right"
-          disabled={!canRight}
-          onClick={() => scrollByDirection(1)}
-          className={arrowClass}
+        {overflows ? (
+          <button
+            type="button"
+            aria-label="Scroll tabs left"
+            disabled={!canLeft}
+            onClick={() => scrollByDirection(-1)}
+            className={arrowClass}
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+        ) : null}
+        <TabsList
+          ref={scrollerRef}
+          aria-label={ariaLabel}
+          className="no-scrollbar w-auto min-w-0 flex-1 overflow-x-auto border-b-0"
         >
-          <ChevronRight className="h-4 w-4" />
-        </button>
-      ) : null}
+          {tabs.map((tab) => (
+            <TabsTrigger key={tab.value} value={tab.value} className="shrink-0 after:bottom-0">
+              {tab.label}
+              {typeof tab.count === "number" ? <TabCount value={tab.count} /> : null}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {overflows ? (
+          <button
+            type="button"
+            aria-label="Scroll tabs right"
+            disabled={!canRight}
+            onClick={() => scrollByDirection(1)}
+            className={arrowClass}
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

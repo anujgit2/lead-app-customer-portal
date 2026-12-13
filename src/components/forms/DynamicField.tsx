@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { useFormContext, Controller, get } from "react-hook-form";
+import { useFormContext, useFieldArray, Controller, get } from "react-hook-form";
 import type { FormField } from "@/types";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -23,7 +23,10 @@ import {
 import { FileUploadField } from "./FileUploadField";
 import { CurrencyInput } from "./CurrencyInput";
 import { MultiSelectField } from "./MultiSelectField";
-import { Info } from "lucide-react";
+import { Info, Plus, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { buildGroupItemDefaults } from "@/utils/schema-builder";
+import { groupItemTitle } from "@/utils/group-field";
 import { useFormDebug } from "./form-debug-context";
 import { useFieldRules } from "./use-field-rules";
 import { cn } from "@/lib/utils";
@@ -510,6 +513,15 @@ export function DynamicField({ field, namePrefix }: DynamicFieldProps) {
         <FieldHint text={field.helpText} />
       </>
     );
+  } else if (field.type === "group") {
+    content = (
+      <>
+        {labelEl}
+        <GroupItems field={field} fieldName={fieldName} required={isRequired} />
+        <FieldHint text={field.helpText} />
+        <FieldError message={error} />
+      </>
+    );
   } else if (!isKnownFieldType(field.type)) {
     content = (
       <>
@@ -607,6 +619,90 @@ export function DynamicField({ field, namePrefix }: DynamicFieldProps) {
       {debug && (
         <FieldDebugInfo field={field} fieldName={fieldName} visible={visible} required={isRequired} />
       )}
+    </div>
+  );
+}
+
+/** Wide sub-fields take the whole row inside an item card, as they do in a section. */
+const FULL_ROW_TYPES: ReadonlySet<string> = new Set([
+  "textarea", "json", "address", "file", "document", "consent", "group",
+]);
+
+/**
+ * A `group` field: a list of item cards, each holding the group's sub-fields under
+ * `<fieldName>.<index>`. A required group starts with `minItems` items (at least one);
+ * items can be removed down to that minimum and added up to `maxItems`.
+ */
+function GroupItems({
+  field,
+  fieldName,
+  required,
+}: {
+  field: FormField;
+  fieldName: string;
+  required: boolean;
+}) {
+  const { control } = useFormContext();
+  const { fields: items, append, remove } = useFieldArray({ control, name: fieldName });
+  const locked = !!(field.disabled || field.readonly);
+  const minItems = required ? Math.max(field.minItems ?? 0, 1) : 0;
+  const canAdd = !locked && (field.maxItems === undefined || items.length < field.maxItems);
+
+  // A required group shows its first empty item(s) straight away, so the user does not
+  // have to press "Add" after answering the question that made the group appear.
+  const seeded = React.useRef(false);
+  React.useEffect(() => {
+    if (seeded.current || locked || items.length >= minItems) return;
+    seeded.current = true;
+    for (let i = items.length; i < minItems; i += 1) {
+      append(buildGroupItemDefaults(field), { shouldFocus: false });
+    }
+  }, [append, field, items.length, locked, minItems]);
+
+  return (
+    <div className="space-y-3">
+      {items.map((item, index) => (
+        <div key={item.id} className="rounded-lg border bg-muted/20">
+          <div className="flex items-center justify-between px-4 pt-3">
+            <span className="text-sm font-medium text-foreground">{groupItemTitle(field, index)}</span>
+            {!locked && items.length > minItems ? (
+              <button
+                type="button"
+                onClick={() => remove(index)}
+                aria-label={`Remove ${groupItemTitle(field, index)}`}
+                className="rounded p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
+          </div>
+          <div className="grid grid-cols-1 items-start gap-x-5 gap-y-4 px-4 pb-4 pt-3 sm:grid-cols-2">
+            {(field.fields ?? []).map((sub) => (
+              <div key={sub.name} className={cn(FULL_ROW_TYPES.has(sub.type) && "col-span-full")}>
+                <DynamicField
+                  field={locked ? { ...sub, disabled: field.disabled || sub.disabled, readonly: field.readonly || sub.readonly } : sub}
+                  namePrefix={`${fieldName}.${index}`}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+      {items.length === 0 && !canAdd ? (
+        <p className="text-sm text-muted-foreground">No entries.</p>
+      ) : null}
+      {canAdd ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => append(buildGroupItemDefaults(field))}
+          className="gap-1.5"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          {field.addButtonLabel ?? `Add ${field.label}`}
+        </Button>
+      ) : null}
     </div>
   );
 }

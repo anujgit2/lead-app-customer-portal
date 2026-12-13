@@ -193,6 +193,12 @@ function buildFieldSchema(field: FormField): z.ZodTypeAny {
     return z.any().optional();
   }
 
+  if (field.type === "group") {
+    // Rule-driven groups are checked in the template refine, where sibling values are known.
+    if (deferToRules) return z.preprocess(toGroupItems, z.array(z.any()));
+    return z.preprocess(toGroupItems, groupItemsSchema(field, !!v.required));
+  }
+
   if (field.type === "address") {
     const required = !!(v.required && !deferToRules);
     const shape: z.ZodRawShape = {};
@@ -314,6 +320,57 @@ function buildFieldSchema(field: FormField): z.ZodTypeAny {
   return z.preprocess(normalizeEmptyString, core);
 }
 
+function toGroupItems(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+/** Item count rules for a group: `minItems` applies once the group is required or has items. */
+function groupCountIssue(field: FormField, count: number, required: boolean): string | undefined {
+  const min = Math.max(field.minItems ?? 0, required ? 1 : 0);
+  if (count < min && (required || count > 0)) {
+    if (count === 0) return field.validation?.message ?? `${field.label} is required`;
+    return `Add at least ${min} ${min === 1 ? "entry" : "entries"} to ${field.label}`;
+  }
+  if (typeof field.maxItems === "number" && count > field.maxItems) {
+    return `${field.label} allows at most ${field.maxItems} ${field.maxItems === 1 ? "entry" : "entries"}`;
+  }
+  return undefined;
+}
+
+/** One group item: its sub-fields, with their own visibleWhen/requiredWhen judged within the item. */
+function groupItemSchema(field: FormField): z.ZodTypeAny {
+  const subfields = field.fields ?? [];
+  const item = buildSectionSchema({ code: field.name, title: field.label, fields: subfields });
+  const withRules = subfields.filter((sub) => sub.rules);
+  if (withRules.length === 0) return item;
+  return item.superRefine((data, ctx) => {
+    const scope = data as Record<string, unknown>;
+    for (const sub of withRules) addConditionalIssues(sub, scope, [], ctx);
+  });
+}
+
+function groupItemsSchema(field: FormField, required: boolean): z.ZodTypeAny {
+  return z.array(groupItemSchema(field)).superRefine((items, ctx) => {
+    const message = groupCountIssue(field, items.length, required);
+    if (message) ctx.addIssue({ code: z.ZodIssueCode.custom, message });
+  });
+}
+
+/** Validates a rule-driven group once it is visible: item count, then each item. */
+function addGroupIssues(
+  field: FormField,
+  value: unknown,
+  required: boolean,
+  path: Array<string | number>,
+  ctx: z.RefinementCtx
+) {
+  const result = groupItemsSchema(field, required).safeParse(toGroupItems(value));
+  if (result.success) return;
+  for (const issue of result.error.issues) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: issue.message, path: [...path, ...issue.path] });
+  }
+}
+
 export function buildSectionSchema(section: FormSection): z.ZodObject<z.ZodRawShape> {
   const shape: z.ZodRawShape = {};
   for (const field of section.fields) {
@@ -338,6 +395,74 @@ function uploadedFileCount(value: unknown): number {
 /** Minimum uploads once a file slot is currently required. `minFiles: 0` means optional until then. */
 function requiredFileMinimum(field: FormField): number {
   return typeof field.minFiles === "number" && field.minFiles > 0 ? field.minFiles : 1;
+}
+
+/**
+ * Applies one rule-driven field's `visibleWhen` / `requiredWhen` to its value in `scope`.
+ * `path` is where the field's value sits; rules read `scope` first, then `extraScopes`.
+ */
+function addConditionalIssues(
+  field: FormField,
+  scope: Record<string, unknown>,
+  path: Array<string | number>,
+  ctx: z.RefinementCtx,
+  ...extraScopes: Array<Record<string, unknown> | undefined>
+) {
+  if (!isFieldVisible(field, scope, ...extraScopes)) return;
+  const required = isFieldRequired(field, scope, ...extraScopes);
+
+  if (field.type === "group") {
+    addGroupIssues(field, scope[field.name], required, path, ctx);
+    return;
+  }
+  if (!required) return;
+
+  if (field.type === "file" || field.type === "document") {
+    const min = requiredFileMinimum(field);
+    const count = uploadedFileCount(scope[field.name]);
+    if (count >= min) return;
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message:
+        count === 0
+          ? (field.validation?.message ?? `${field.label} is required`)
+          : `Upload at least ${min} file${min === 1 ? "" : "s"} for ${field.label}`,
+      path,
+    });
+    return;
+  }
+
+  if (field.type === "address") {
+    const rawAddr = scope[field.name];
+    const addr: Record<string, unknown> = isPlainObject(rawAddr) ? rawAddr : {};
+    for (const sub of getAddressSubfields({ required: true })) {
+      if (!sub.validation?.required) continue;
+      if (!isEmptyValue(addr[sub.name])) continue;
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: sub.validation?.message ?? `${sub.label} is required`,
+        path: [...path, sub.name],
+      });
+    }
+    return;
+  }
+
+  if (field.type === "consent") {
+    if (isConsentAccepted(scope[field.name], field.consent?.version)) return;
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: field.validation?.message ?? "This consent is required to proceed",
+      path,
+    });
+    return;
+  }
+
+  if (!isEmptyValue(scope[field.name])) return;
+  ctx.addIssue({
+    code: z.ZodIssueCode.custom,
+    message: field.validation?.message ?? `${field.label} is required`,
+    path,
+  });
 }
 
 /**
@@ -370,64 +495,10 @@ function withConditionalRuleValidation(
 
       instances.forEach((scope, index) => {
         for (const field of fieldsWithRules) {
-          if (!isFieldVisible(field, scope, templateData, context)) continue;
-          if (!isFieldRequired(field, scope, templateData, context)) continue;
-
-          if (field.type === "file" || field.type === "document") {
-            const min = requiredFileMinimum(field);
-            const count = uploadedFileCount(scope[field.name]);
-            if (count >= min) continue;
-            ctx.addIssue({
-              code: z.ZodIssueCode.custom,
-              message:
-                count === 0
-                  ? (field.validation?.message ?? `${field.label} is required`)
-                  : `Upload at least ${min} file${min === 1 ? "" : "s"} for ${field.label}`,
-              path: section.repeatable
-                ? [section.code, index, field.name]
-                : [section.code, field.name],
-            });
-            continue;
-          }
-
-          if (field.type === "address") {
-            const rawAddr = scope[field.name];
-            const addr: Record<string, unknown> = isPlainObject(rawAddr) ? rawAddr : {};
-            for (const sub of getAddressSubfields({ required: true })) {
-              if (!sub.validation?.required) continue;
-              if (!isEmptyValue(addr[sub.name])) continue;
-              ctx.addIssue({
-                code: z.ZodIssueCode.custom,
-                message: sub.validation?.message ?? `${sub.label} is required`,
-                path: section.repeatable
-                  ? [section.code, index, field.name, sub.name]
-                  : [section.code, field.name, sub.name],
-              });
-            }
-            continue;
-          }
-
-          if (field.type === "consent") {
-            if (isConsentAccepted(scope[field.name], field.consent?.version)) continue;
-            ctx.addIssue({
-              code: z.ZodIssueCode.custom,
-              message: field.validation?.message ?? "This consent is required to proceed",
-              path: section.repeatable
-                ? [section.code, index, field.name]
-                : [section.code, field.name],
-            });
-            continue;
-          }
-
-          if (!isEmptyValue(scope[field.name])) continue;
-
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: field.validation?.message ?? `${field.label} is required`,
-            path: section.repeatable
-              ? [section.code, index, field.name]
-              : [section.code, field.name],
-          });
+          const path: Array<string | number> = section.repeatable
+            ? [section.code, index, field.name]
+            : [section.code, field.name];
+          addConditionalIssues(field, scope, path, ctx, templateData, context);
         }
       });
     }
@@ -453,6 +524,11 @@ export function buildTemplateSchema(
   return withConditionalRuleValidation(template, z.object(shape), context);
 }
 
+/** Empty values for one new item of a `group` field. */
+export function buildGroupItemDefaults(field: FormField): Record<string, unknown> {
+  return buildSectionDefaults({ code: field.name, title: field.label, fields: field.fields ?? [] });
+}
+
 export function buildSectionDefaults(section: FormSection): Record<string, unknown> {
   const defaults: Record<string, unknown> = {};
   for (const f of section.fields) {
@@ -464,7 +540,7 @@ export function buildSectionDefaults(section: FormSection): Record<string, unkno
       defaults[f.name] = f.defaultValue;
     } else if (f.type === "checkbox") {
       defaults[f.name] = false;
-    } else if (f.type === "file" || f.type === "document" || f.type === "multiselect") {
+    } else if (f.type === "file" || f.type === "document" || f.type === "multiselect" || f.type === "group") {
       defaults[f.name] = [];
     } else if (f.type === "address") {
       defaults[f.name] = emptyAddressValue();

@@ -24,6 +24,7 @@ import { isStoredFileReference, triggerDownload } from "./file-storage.service";
 import { getTypes } from "@/features/documents/api/documentsApi";
 import { newIdempotencyKey, validateUploadFile } from "@/features/documents/utils/upload";
 import { normalizeAddressValue } from "@/utils/address-field";
+import { normalizeGroupValue } from "@/utils/group-field";
 import {
   assignDeep,
   fieldPayloadSegments,
@@ -90,6 +91,12 @@ function normalizeFieldValue(
     }
     case "address":
       return normalizeAddressValue(value);
+    case "group":
+      return normalizeGroupValue(field, value, direction, (sub, item) =>
+        direction === "out"
+          ? applyWireTransformOutbound(sub, normalizeFieldValue(sub, item, "out"))
+          : normalizeFieldValue(sub, applyWireTransformInbound(sub, item), "in")
+      );
     default: {
       if (typeof value === "string") {
         const trimmed = field.inputFormat?.trim ? value.trim() : value;
