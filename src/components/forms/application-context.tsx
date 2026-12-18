@@ -1,7 +1,18 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useRef } from "react";
+import type { StoredFileReference } from "@/types";
 
+/**
+ * Where a wizard's file fields send their files. Leads store files on the lead's own documents; applications
+ * use the shared file store. When absent, the shared file store is used.
+ */
+export interface DocumentStorage {
+  upload(file: File, documentType: string, signal: AbortSignal): Promise<Omit<StoredFileReference, "type">>;
+  remove(fileId: string): Promise<void>;
+}
+
+const DocumentStorageContext = createContext<DocumentStorage | null>(null);
 const ApplicationIdContext = createContext<string | null>(null);
 const WizardAnswersContext = createContext<Record<string, unknown> | undefined>(undefined);
 const SyncFormToWizardContext = createContext<(() => void) | null>(null);
@@ -24,6 +35,20 @@ export function ApplicationIdProvider({
 
 export function useApplicationId(): string | null {
   return useContext(ApplicationIdContext);
+}
+
+export function DocumentStorageProvider({
+  storage,
+  children,
+}: {
+  storage: DocumentStorage | null;
+  children: React.ReactNode;
+}) {
+  return <DocumentStorageContext.Provider value={storage}>{children}</DocumentStorageContext.Provider>;
+}
+
+export function useDocumentStorage(): DocumentStorage | null {
+  return useContext(DocumentStorageContext);
 }
 
 /** Earlier wizard answers, so a document slot can follow company type and similar rules. */

@@ -23,6 +23,7 @@ import { parseApiError } from "@/lib/api-error";
 import { createShare } from "../api/documentsApi";
 import { DOCUMENT_DIALOG_CLASS, EXPIRY_PRESETS, SHARE_PURPOSES } from "../utils/constants";
 import { toPublicShareLink } from "../shared-recipient/links";
+import { cn } from "@/lib/utils";
 import { shareBatchMessage } from "../utils/format";
 import { SHARE_FORM_DEFAULTS, shareFormSchema, toSharePayload, type ShareFormValues } from "../utils/validation";
 
@@ -48,6 +49,11 @@ interface SharedLink {
   tag?: string;
   url: string;
 }
+
+// The dialog body scrolls; header and footer stay fixed.
+const HEADER_CLASS = "shrink-0 border-b border-border px-6 pb-4 pt-6 sm:px-8 sm:pt-8";
+const BODY_CLASS = "min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5 sm:px-8";
+const FOOTER_CLASS = "shrink-0 border-t border-border px-6 py-3 sm:px-8";
 
 function fileSubtitle(document: { name: string; typeName: string; fileName?: string }): string {
   const fileName = document.fileName?.trim() ?? "";
@@ -111,7 +117,7 @@ function ShareDialogForm({ onOpenChange, documents }: Omit<ShareDialogProps, "op
   return (
     <Dialog open onOpenChange={(next) => !pending && onOpenChange(next)}>
       <DialogContent
-        className={DOCUMENT_DIALOG_CLASS}
+        className={cn(DOCUMENT_DIALOG_CLASS, "flex flex-col gap-0 overflow-hidden p-0 sm:p-0")}
         onEscapeKeyDown={(event) => {
           if (pending) event.preventDefault();
         }}
@@ -121,6 +127,7 @@ function ShareDialogForm({ onOpenChange, documents }: Omit<ShareDialogProps, "op
       >
         {sharedLinks ? (
           <>
+            <div className={HEADER_CLASS}>
             <DialogHeader>
               <div className="flex items-center gap-3">
                 <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-success-soft text-success-strong">
@@ -130,6 +137,8 @@ function ShareDialogForm({ onOpenChange, documents }: Omit<ShareDialogProps, "op
               </div>
               {sentMessage ? <p className="text-sm text-warning-strong">{sentMessage}</p> : null}
             </DialogHeader>
+            </div>
+            <div className={BODY_CLASS}>
             <p className="rounded-xl border border-border bg-muted/50 px-4 py-3 text-sm font-normal text-foreground" role="status">
               Following document(s) has been shared with {sharedWith?.name} on email {sharedWith?.email}
             </p>
@@ -169,11 +178,12 @@ function ShareDialogForm({ onOpenChange, documents }: Omit<ShareDialogProps, "op
                 </li>
               ))}
             </ul>
-            <DialogFooter className="gap-2">
+            </div>
+            <DialogFooter className={FOOTER_CLASS}>
               <Button
                 type="button"
                 variant="outline"
-                className="gap-2"
+                className="h-8 gap-2 px-3"
                 disabled={readyCount === 0}
                 onClick={() =>
                   void copyText(
@@ -188,13 +198,14 @@ function ShareDialogForm({ onOpenChange, documents }: Omit<ShareDialogProps, "op
                 {copiedKey === "all" ? <Check className="h-4 w-4" /> : <Link2 className="h-4 w-4" />}
                 {copiedKey === "all" ? "Copied" : "Copy all links"}
               </Button>
-              <Button type="button" onClick={() => onOpenChange(false)} size="sm">
+              <Button type="button" onClick={() => onOpenChange(false)} size="sm" className="h-8 px-3">
                 Done
               </Button>
             </DialogFooter>
           </>
         ) : (
           <>
+        <div className={HEADER_CLASS}>
         <DialogHeader>
           <div className="flex items-center gap-3">
             <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
@@ -203,8 +214,9 @@ function ShareDialogForm({ onOpenChange, documents }: Omit<ShareDialogProps, "op
             <DialogTitle className="tracking-tight text-foreground">Share securely</DialogTitle>
           </div>
         </DialogHeader>
+        </div>
           <form
-            className="space-y-4"
+            className="flex min-h-0 flex-1 flex-col"
             onSubmit={form.handleSubmit(async (values) => {
               const payload = toSharePayload({ ...values, expiresInDays, allowDownload });
               form.clearErrors("root");
@@ -316,7 +328,7 @@ function ShareDialogForm({ onOpenChange, documents }: Omit<ShareDialogProps, "op
               }
             })}
           >
-            <div className="space-y-4">
+            <div className={BODY_CLASS}>
               <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
                 {documents.map((document) => (
                   <li key={document.id} className="bg-card px-3 py-2">
@@ -345,11 +357,25 @@ function ShareDialogForm({ onOpenChange, documents }: Omit<ShareDialogProps, "op
               </ul>
 
               <div className="space-y-1.5">
+                <Label htmlFor={`${formId}-email`}>Email</Label>
+                <Input
+                  id={`${formId}-email`}
+                  type="email"
+                  autoComplete="email"
+                  inputMode="email"
+                  className="h-9 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  aria-invalid={!!emailError}
+                  {...form.register("email")}
+                />
+                {emailError ? <p className="text-sm text-destructive">{emailError}</p> : null}
+              </div>
+
+              <div className="space-y-1.5">
                 <Label htmlFor={`${formId}-name`}>Recipient name</Label>
                 <Input
                   id={`${formId}-name`}
                   autoComplete="name"
-                  className="h-11 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  className="h-9 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                   aria-invalid={!!form.formState.errors.recipientName}
                   {...form.register("recipientName")}
                 />
@@ -366,7 +392,7 @@ function ShareDialogForm({ onOpenChange, documents }: Omit<ShareDialogProps, "op
                 >
                   <SelectTrigger
                     id={`${formId}-purpose`}
-                    className="h-11 w-full"
+                    className="h-9 w-full"
                     aria-invalid={!!purposeError}
                   >
                     <SelectValue placeholder="Choose a purpose" />
@@ -382,30 +408,19 @@ function ShareDialogForm({ onOpenChange, documents }: Omit<ShareDialogProps, "op
                 {purposeError ? <p className="text-sm text-destructive">{purposeError}</p> : null}
               </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor={`${formId}-email`}>Email</Label>
-                <Input
-                  id={`${formId}-email`}
-                  type="email"
-                  autoComplete="email"
-                  inputMode="email"
-                  className="h-11 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  aria-invalid={!!emailError}
-                  {...form.register("email")}
-                />
-                {emailError ? <p className="text-sm text-destructive">{emailError}</p> : null}
-              </div>
-
-              <fieldset className="space-y-2">
-                <legend className="text-sm font-medium text-foreground">Link expiry</legend>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <span id={`${formId}-expiry-label`} className="text-sm font-medium text-foreground">
+                  Link expiry
+                </span>
                 <RadioGroup
+                  aria-labelledby={`${formId}-expiry-label`}
                   value={expiresInDays}
                   onValueChange={(value) => {
                     const next = value as ShareFormValues["expiresInDays"];
                     setExpiresInDays(next);
                     form.setValue("expiresInDays", next, { shouldValidate: true });
                   }}
-                  className="flex flex-wrap gap-4"
+                  className="flex flex-wrap items-center gap-x-4 gap-y-2"
                 >
                   {EXPIRY_PRESETS.map((preset) => (
                     <label
@@ -418,34 +433,35 @@ function ShareDialogForm({ onOpenChange, documents }: Omit<ShareDialogProps, "op
                     </label>
                   ))}
                 </RadioGroup>
-              </fieldset>
-
-              <label className="flex h-11 items-center gap-3 text-sm font-medium text-foreground">
-                <Checkbox
-                  checked={allowDownload}
-                  onCheckedChange={(checked) => {
-                    const next = checked === true;
-                    setAllowDownload(next);
-                    form.setValue("allowDownload", next);
-                  }}
-                />
-                <span>Allow download</span>
-              </label>
+              </div>
 
               <div className="space-y-2">
-                <button
-                  type="button"
-                  className="text-sm font-medium text-primary underline-offset-4 transition-all duration-200 ease-out hover:underline focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  aria-expanded={advanced}
-                  onClick={() => {
-                    setAdvanced((current) => {
-                      if (current) form.setValue("password", "");
-                      return !current;
-                    });
-                  }}
-                >
-                  Advanced: protect with a password
-                </button>
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                  <label className="flex h-9 items-center gap-2.5 text-sm font-medium text-foreground">
+                    <Checkbox
+                      checked={allowDownload}
+                      onCheckedChange={(checked) => {
+                        const next = checked === true;
+                        setAllowDownload(next);
+                        form.setValue("allowDownload", next);
+                      }}
+                    />
+                    <span>Allow download</span>
+                  </label>
+                  <button
+                    type="button"
+                    className="text-sm font-medium text-primary underline-offset-4 transition-colors duration-150 hover:underline focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                    aria-expanded={advanced}
+                    onClick={() => {
+                      setAdvanced((current) => {
+                        if (current) form.setValue("password", "");
+                        return !current;
+                      });
+                    }}
+                  >
+                    Advanced: protect with a password
+                  </button>
+                </div>
                 {advanced ? (
                   <div className="space-y-1.5">
                     <Label htmlFor={`${formId}-password`}>Password</Label>
@@ -453,7 +469,7 @@ function ShareDialogForm({ onOpenChange, documents }: Omit<ShareDialogProps, "op
                       id={`${formId}-password`}
                       type="password"
                       autoComplete="new-password"
-                      className="h-11 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                      className="h-9 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                       aria-invalid={!!form.formState.errors.password}
                       {...form.register("password")}
                     />
@@ -471,16 +487,16 @@ function ShareDialogForm({ onOpenChange, documents }: Omit<ShareDialogProps, "op
               ) : null}
             </div>
 
-            <DialogFooter className="gap-2">
+            <DialogFooter className={FOOTER_CLASS}>
               <Button
                 type="button"
                 variant="outline"
                 disabled={pending}
                 onClick={() => onOpenChange(false)}
-               size="sm">
+               size="sm" className="h-8 px-3">
                 Close
               </Button>
-              <Button type="submit" loading={pending} size="sm">
+              <Button type="submit" loading={pending} size="sm" className="h-8 px-3">
                 Share
               </Button>
             </DialogFooter>

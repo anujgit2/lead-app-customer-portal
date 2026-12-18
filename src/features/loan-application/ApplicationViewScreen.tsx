@@ -19,12 +19,17 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 import { findCompanyName, findField } from "@/utils/form-data-lookup";
 import { applicationService, propertiesToFormData } from "@/services/application.service";
 import { leadService } from "@/services/lead.service";
-import type { FormData, LoanApplication, LoanProduct } from "@/types";
+import type { DocumentItem, FormData, LoanApplication, LoanProduct } from "@/types";
 
 interface ApplicationViewScreenProps {
   application: LoanApplication;
   product: LoanProduct;
   formData: FormData;
+  /** Set for a submitted lead: its documents are passed in, and files open through the lead's own endpoints. */
+  leadDocuments?: {
+    items: DocumentItem[];
+    open: (item: DocumentItem, mode: "download" | "view") => Promise<void>;
+  };
 }
 
 function formatOptionalDate(value?: string): string | null {
@@ -42,7 +47,12 @@ function humanCode(code: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-export function ApplicationViewScreen({ application, product, formData: savedFormData }: ApplicationViewScreenProps) {
+export function ApplicationViewScreen({
+  application,
+  product,
+  formData: savedFormData,
+  leadDocuments,
+}: ApplicationViewScreenProps) {
   // The lead form's values stay on the lead, so they are read from the lead this application came from.
   const leadsQuery = useQuery({
     queryKey: ["customer-leads"],
@@ -99,8 +109,9 @@ export function ApplicationViewScreen({ application, product, formData: savedFor
   const documentsQuery = useQuery({
     queryKey: ["application-documents", application.id],
     queryFn: () => applicationService.listDocuments(application.id),
+    enabled: !leadDocuments,
   });
-  const documents = documentsQuery.data ?? [];
+  const documents = leadDocuments ? leadDocuments.items : (documentsQuery.data ?? []);
   // Labels, descriptions and upload rules come from the document list in the lead's configuration.
   // Applications with no linked lead fall back to the document fields of the program's own template.
   const documentSpecs = useMemo(
@@ -220,6 +231,7 @@ export function ApplicationViewScreen({ application, product, formData: savedFor
                   documents={documents}
                   version={application.version}
                   specs={documentSpecs}
+                  open={leadDocuments?.open}
                 />
               </TabsContent>
             )}

@@ -14,7 +14,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowLeft, ArrowRight, AlertCircle, Save } from "lucide-react";
 import { StepperRecordHeader } from "@/features/loan-application/steppers/StepperRecordHeader";
-import { ApplicationIdProvider, WizardAnswersProvider, WizardContinueProvider } from "@/components/forms/application-context";
+import {
+  ApplicationIdProvider,
+  DocumentStorageProvider,
+  WizardAnswersProvider,
+  WizardContinueProvider,
+  type DocumentStorage,
+} from "@/components/forms/application-context";
 import { isConsentAccepted } from "@/utils/consent";
 import { PanVerificationProvider } from "./pan-search-context";
 import { buildWizardSchema } from "@/utils/schema-builder";
@@ -31,6 +37,8 @@ export interface WizardBackend {
   submitApplication(draft: DraftApplication): Promise<unknown>;
   /** Lead pages set this: the review page then asks for one consent covering data sharing. */
   requiresDataSharingConsent?: boolean;
+  /** Where file fields send their files. Leads use their own documents; applications use the shared file store. */
+  documentStorage?: DocumentStorage;
 }
 
 interface FormWizardProps {
@@ -404,6 +412,7 @@ export function FormWizard({
     <WizardAnswersProvider value={stepData}>
     <WizardContinueProvider onContinue={handleNext}>
     <ApplicationIdProvider applicationId={draftId}>
+    <DocumentStorageProvider storage={backend?.documentStorage ?? null}>
     <div className="mx-auto flex w-full max-w-[880px] flex-col gap-5 px-4 pb-10 pt-6 sm:px-6">
       <section
         aria-label="Application progress"
@@ -542,6 +551,7 @@ export function FormWizard({
         )}
       </div>
     </div>
+    </DocumentStorageProvider>
     </ApplicationIdProvider>
     </WizardContinueProvider>
     </WizardAnswersProvider>

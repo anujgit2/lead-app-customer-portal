@@ -63,12 +63,15 @@ export function DocumentsList({
   documents,
   version,
   specs,
+  open,
 }: {
   applicationId: string;
   documents: DocumentItem[];
   version?: number;
   /** Wording and upload rules per document type, from the lead's configuration. */
   specs?: DocumentSpecs;
+  /** Opens a file. Submitted leads pass their own; applications use the application's files. */
+  open?: (item: DocumentItem, mode: "download" | "view") => Promise<void>;
 }) {
   const queryClient = useQueryClient();
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -118,7 +121,7 @@ export function DocumentsList({
   async function view(row: DocumentItem, mode: "download" | "view") {
     setBusyId(row.id);
     try {
-      await applicationService.openDocument(applicationId, row, mode);
+      await (open ? open(row, mode) : applicationService.openDocument(applicationId, row, mode));
     } catch (err) {
       toast.error(parseApiError(err).message);
     } finally {

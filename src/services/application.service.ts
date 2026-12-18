@@ -205,15 +205,15 @@ function forEachDocumentField(
   }
 }
 
-function toDocumentFile(file: StoredFileReference): StoredFileReference {
+/** Document entry sent on a property save. `uploadedAt` is set by the backend, never by the client. */
+type DocumentEntryRequest = Omit<StoredFileReference, "uploadedAt">;
+
+function toDocumentFile(file: StoredFileReference): DocumentEntryRequest {
   return {
     id: file.id,
     fileName: file.fileName,
     contentType: file.contentType,
     status: "AVAILABLE",
-    // `DocumentValue.uploadedAt` is a backend `LocalDate`; storage returns an
-    // ISO timestamp in `createdAt`, so pass only the calendar-date portion.
-    uploadedAt: file.uploadedAt.slice(0, 10),
     meta: {
       folderId: file.meta.folderId,
       sizeBytes: file.meta.sizeBytes,
@@ -225,8 +225,8 @@ function toDocumentFile(file: StoredFileReference): StoredFileReference {
 }
 
 /** Flattens every uploaded slot into the DocumentProperty `value` array. */
-function collectDocumentFiles(template: FormTemplate, data: unknown): StoredFileReference[] {
-  const files: StoredFileReference[] = [];
+function collectDocumentFiles(template: FormTemplate, data: unknown): DocumentEntryRequest[] {
+  const files: DocumentEntryRequest[] = [];
   forEachDocumentField(template, data, (field, value) => {
     if (!Array.isArray(value)) return;
     const documentType = field.documentType ?? field.name;
@@ -236,6 +236,23 @@ function collectDocumentFiles(template: FormTemplate, data: unknown): StoredFile
     }
   });
   return files;
+}
+
+/**
+ * Lead document entries carry `ownerId` and `sizeBytes` in `meta`, but not `folderId` or `checksum`. Those two
+ * are filled with their empty values so the entry still shows on the page.
+ */
+function withStoredFileMetaDefaults(value: unknown): unknown {
+  if (!isPlainObject(value) || !isPlainObject(value.meta)) return value;
+  const meta = value.meta;
+  return {
+    ...value,
+    meta: {
+      ...meta,
+      folderId: meta.folderId === undefined ? null : meta.folderId,
+      checksum: typeof meta.checksum === "string" ? meta.checksum : "",
+    },
+  };
 }
 
 function documentFilesToFormData(template: FormTemplate, files: StoredFileReference[]): unknown {
@@ -358,7 +375,9 @@ export function propertiesToFormData(
     if (value == null) continue;
 
     if (isDocumentTemplate(template)) {
-      const files = (Array.isArray(value) ? value : [value]).filter(isStoredFileReference);
+      const files = (Array.isArray(value) ? value : [value])
+        .map(withStoredFileMetaDefaults)
+        .filter(isStoredFileReference);
       const mapped = documentFilesToFormData(template, files);
       if (mapped !== undefined) formData[template.code] = mapped;
       continue;

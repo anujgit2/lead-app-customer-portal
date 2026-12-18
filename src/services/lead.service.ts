@@ -2,8 +2,9 @@ import { apiClient } from "@/lib/axios";
 import { parseApiError } from "@/lib/api-error";
 import { validateUploadFile } from "@/features/documents/utils/upload";
 import { formDataToApplicationProperties } from "@/services/application.service";
+import { triggerDownload } from "@/services/file-storage.service";
 import type { WizardBackend } from "@/features/loan-application/FormWizard";
-import type { ApplicationProperty, DraftApplication, FormTemplate } from "@/types";
+import type { ApplicationProperty, DocumentItem, DraftApplication, FormTemplate, StoredFileReference } from "@/types";
 
 /** Lead as shown to a customer. Partner-only fields are never returned by this API. */
 export interface LeadSummary {
@@ -67,6 +68,54 @@ export interface InvitePreview {
   type: string;
 }
 
+/**
+ * The lead's documents as the document list shows them: the files the customer sent, and the requests still open.
+ * A submitted lead has no application, so its documents are read from the lead itself.
+ */
+export function leadDocumentItems(lead: LeadDetail): DocumentItem[] {
+  const files: DocumentItem[] = storedDocumentEntries(lead).map((entry) => ({
+    id: entry.id,
+    type: entry.type,
+    label: entry.type,
+    status: entry.status === "AVAILABLE" ? "AVAILABLE" : "UPLOADED",
+    fileName: entry.fileName,
+    uploadedAt: entry.uploadedAt,
+    rejectReason: entry.rejectReason ?? undefined,
+    open: false,
+    hasFile: true,
+  }));
+  const requests: DocumentItem[] = lead.requestedDocuments
+    .filter((request) => request.status === "REQUESTED")
+    .map((request) => ({
+      id: request.id,
+      type: request.documentCode,
+      label: request.label,
+      status: "REQUESTED",
+      open: false,
+      hasFile: false,
+    }));
+  return [...files, ...requests];
+}
+
+/** Downloads a file on a lead, or opens it in a new tab with mode "view". Lead files use the shared file store. */
+export async function openLeadDocument(item: DocumentItem, mode: "download" | "view" = "download"): Promise<void> {
+  // Open the tab first, inside the click, so the browser does not block it as a popup.
+  const tab = mode === "view" ? window.open("", "_blank") : null;
+  try {
+    const { data } = await apiClient.get<Blob>(`/api/files/${encodeURIComponent(item.id)}/content`, {
+      responseType: "blob",
+    });
+    if (tab) {
+      tab.location.href = URL.createObjectURL(data);
+    } else {
+      triggerDownload(data, item.fileName ?? "document");
+    }
+  } catch (error) {
+    tab?.close();
+    throw parseApiError(error);
+  }
+}
+
 export const leadService = {
   async list(): Promise<LeadSummary[]> {
     const { data } = await apiClient.get<LeadSummary[]>("/api/customer/leads");
@@ -80,6 +129,72 @@ export const leadService = {
 
   async saveProperties(leadId: string, properties: ApplicationProperty[]): Promise<void> {
     await apiClient.put(`/api/customer/leads/${encodeURIComponent(leadId)}/properties`, properties);
+  },
+
+  /**
+   * Uploads a file for one of the program's document slots on the lead draft. The server stores the file, sets its
+   * upload time, and returns the lead; the stored entry is read back from that response.
+   */
+  async uploadDocument(
+    leadId: string,
+    documentType: string,
+    file: File,
+    signal?: AbortSignal,
+  ): Promise<Omit<StoredFileReference, "type">> {
+    const problem = validateUploadFile(file);
+    if (problem) throw new Error(problem);
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("documentType", documentType);
+    let lead: LeadDetail;
+    try {
+      const { data } = await apiClient.post<LeadDetail>(
+        `/api/customer/leads/${encodeURIComponent(leadId)}/documents`,
+        formData,
+        {
+          timeout: 120_000,
+          signal,
+          transformRequest: [
+            (body: FormData, headers) => {
+              if (headers && typeof headers.delete === "function") headers.delete("Content-Type");
+              return body;
+            },
+          ],
+        },
+      );
+      lead = data;
+    } catch (error) {
+      throw parseApiError(error);
+    }
+    const stored = storedDocumentEntries(lead).filter(
+      (entry) => entry.type === documentType && entry.fileName === file.name,
+    );
+    const entry = stored[stored.length - 1];
+    if (!entry) throw new Error("The file was not saved. Please try again.");
+    return {
+      id: entry.id,
+      fileName: entry.fileName,
+      contentType: entry.contentType,
+      status: "AVAILABLE",
+      uploadedAt: entry.uploadedAt,
+      meta: {
+        folderId: entry.meta.folderId,
+        sizeBytes: entry.meta.sizeBytes,
+        checksum: entry.meta.checksum,
+        ownerId: entry.meta.ownerId,
+      },
+    };
+  },
+
+  /** Removes a file the customer uploaded to the lead draft. */
+  async removeDocument(leadId: string, fileId: string): Promise<void> {
+    try {
+      await apiClient.delete(
+        `/api/customer/leads/${encodeURIComponent(leadId)}/documents/${encodeURIComponent(fileId)}`,
+      );
+    } catch (error) {
+      throw parseApiError(error);
+    }
   },
 
   /**
@@ -184,23 +299,59 @@ export const leadService = {
   },
 };
 
+interface StoredDocumentEntry {
+  id: string;
+  type: string;
+  fileName: string;
+  contentType: string;
+  status: string;
+  uploadedAt: string;
+  rejectReason?: string | null;
+  meta: { folderId: string | null; sizeBytes: number; checksum: string; ownerId: string };
+}
+
+/** Document entries the server holds for the lead's current round. */
+function storedDocumentEntries(lead: LeadDetail): StoredDocumentEntry[] {
+  const documents = lead.properties.find((property) => property.type === "DocumentProperty");
+  if (!documents || !Array.isArray(documents.value)) return [];
+  return documents.value.filter(
+    (entry): entry is StoredDocumentEntry => typeof entry === "object" && entry !== null && "id" in entry,
+  ).map((entry) => ({
+    ...entry,
+    meta: {
+      folderId: entry.meta?.folderId ?? null,
+      sizeBytes: entry.meta?.sizeBytes ?? 0,
+      checksum: entry.meta?.checksum ?? "",
+      ownerId: entry.meta?.ownerId ?? "",
+    },
+  }));
+}
+
 /**
  * Lets the shared FormWizard save and submit a lead. Drafts merge by (type, name) on the server,
  * so each step's save only replaces that step's values.
  */
 export function leadWizardBackend(leadId: string, templates: FormTemplate[]): WizardBackend {
+  // Documents are not saved with the other values. The server stores each file on its upload and refuses a save
+  // that changes the document list, so the document property is left out here.
+  const withoutDocuments = (properties: ApplicationProperty[]) =>
+    properties.filter((property) => property.type !== "DocumentProperty");
   return {
     // Partners see draft values as they are entered, so the review page asks for consent.
     requiresDataSharingConsent: true,
+    documentStorage: {
+      upload: (file, documentType, signal) => leadService.uploadDocument(leadId, documentType, file, signal),
+      remove: (fileId) => leadService.removeDocument(leadId, fileId),
+    },
     async saveDraft(draft: DraftApplication, stepTemplates: FormTemplate[]) {
-      const properties = formDataToApplicationProperties(draft.formData, stepTemplates);
+      const properties = withoutDocuments(formDataToApplicationProperties(draft.formData, stepTemplates));
       if (properties.length > 0) {
         await leadService.saveProperties(leadId, properties);
       }
       return draft;
     },
     async submitApplication(draft: DraftApplication) {
-      const properties = formDataToApplicationProperties(draft.formData, templates);
+      const properties = withoutDocuments(formDataToApplicationProperties(draft.formData, templates));
       if (properties.length > 0) {
         await leadService.saveProperties(leadId, properties);
       }

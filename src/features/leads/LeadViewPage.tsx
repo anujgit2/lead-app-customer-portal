@@ -9,7 +9,13 @@ import { PageShell } from "@/components/PageShell";
 import { ErrorState } from "@/components/ErrorState";
 import { parseApiError } from "@/lib/api-error";
 import { propertiesToFormData } from "@/services/application.service";
-import { leadService, leadWizardBackend, type LeadDetail } from "@/services/lead.service";
+import {
+  leadDocumentItems,
+  leadService,
+  leadWizardBackend,
+  openLeadDocument,
+  type LeadDetail,
+} from "@/services/lead.service";
 import { normalizeTemplateAuto } from "@/utils/template-mapper";
 import { documentSpecsFromConfiguration } from "@/features/documents/utils/document-spec";
 import { RequestedDocumentsChecklist } from "@/features/leads/RequestedDocumentsChecklist";
@@ -114,6 +120,7 @@ export function LeadViewPage() {
           application={leadAsApplication(leadId, lead.data)}
           product={product}
           formData={initialFormData}
+          leadDocuments={{ items: leadDocumentItems(lead.data), open: openLeadDocument }}
         />
       </>
     );

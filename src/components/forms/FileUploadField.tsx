@@ -12,7 +12,11 @@ import {
   toDropzoneAccept,
 } from "@/utils/upload-config";
 import { fileStorageService, isStoredFileReference } from "@/services/file-storage.service";
-import { useApplicationId, useSyncFormToWizard } from "@/components/forms/application-context";
+import {
+  useApplicationId,
+  useDocumentStorage,
+  useSyncFormToWizard,
+} from "@/components/forms/application-context";
 import { parseApiError } from "@/lib/api-error";
 import { toast } from "sonner";
 import type { StoredFileReference } from "@/types";
@@ -66,6 +70,7 @@ export function FileUploadField({
   const transientItemsRef = useRef(transientItems);
   const publishedItemsRef = useRef<Set<string>>(new Set());
   const applicationId = useApplicationId();
+  const documentStorage = useDocumentStorage();
   const syncFormToWizard = useSyncFormToWizard();
   const onChangeRef = useRef(onChange);
   const storedItemsRef = useRef(storedItems);
@@ -153,8 +158,10 @@ export function FileUploadField({
         const item = newItems[index];
         const controller = new AbortController();
         uploadsRef.current.set(item.id, controller);
-        void fileStorageService
-          .upload(file, { applicationId: applicationId ?? "", signal: controller.signal })
+        const uploadPromise = documentStorage
+          ? documentStorage.upload(file, documentType ?? "", controller.signal)
+          : fileStorageService.upload(file, { applicationId: applicationId ?? "", signal: controller.signal });
+        void uploadPromise
           .then((storageFile) => {
             if (!storageFile) {
               return;
@@ -187,14 +194,17 @@ export function FileUploadField({
           });
       });
     },
-    [applicationId, documentType, publish, remaining]
+    [applicationId, documentStorage, documentType, publish, remaining]
   );
 
   const removeFile = (item: FileItem) => {
     uploadsRef.current.get(item.id)?.abort();
     uploadsRef.current.delete(item.id);
     if (item.storageFile) {
-      void fileStorageService.delete(item.storageFile.id).catch((deleteError: unknown) => {
+      const removal = documentStorage
+        ? documentStorage.remove(item.storageFile.id)
+        : fileStorageService.delete(item.storageFile.id);
+      void removal.catch((deleteError: unknown) => {
         toast.error(parseApiError(deleteError).message);
       });
     }
