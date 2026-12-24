@@ -2,7 +2,8 @@
 
 import React, { useRef, useState, useCallback, useEffect } from "react";
 import type { DraftApplication, FormTemplate, LoanProduct, FormData, WizardStepStatus } from "@/types";
-import { findCompanyName, programTypeLabel } from "@/utils/form-data-lookup";
+import { findCompanyName, findField, programTypeLabel } from "@/utils/form-data-lookup";
+import { formatCurrency } from "@/lib/utils";
 import { WizardProgress } from "./WizardProgress";
 import { WizardStep, type WizardStepHandle } from "./WizardStep";
 import { ReviewScreen } from "./ReviewScreen";
@@ -413,6 +414,11 @@ export function FormWizard({
 
   const companyName = findCompanyName(stepData);
   const accountId = applicationNumber || draftId;
+  // Leads store the requested amount as requestedLoanAmount; applications use loanAmount.
+  const rawAmount =
+    findField(stepData, "loanAmount") ?? findField(stepData, "requestedLoanAmount") ?? findField(stepData, "requestedAmount");
+  const amountNumber = rawAmount === undefined ? NaN : Number(String(rawAmount).replace(/,/g, ""));
+  const requestedAmount = Number.isFinite(amountNumber) && amountNumber > 0 ? formatCurrency(amountNumber) : undefined;
 
   return (
     <PanVerificationProvider>
@@ -429,7 +435,7 @@ export function FormWizard({
           title={companyName ?? product.name}
           subtitle={programTypeLabel(product.programType)}
           applicationNumber={accountId}
-          applicationId={applicationNumber ? draftId : undefined}
+          requestedAmount={requestedAmount}
           savedLabel={savedLabel}
           saved={Boolean(savedAt && savingMode === null)}
         />

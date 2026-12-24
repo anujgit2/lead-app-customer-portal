@@ -4,6 +4,10 @@
 
 @layer base {
   :root {
+    --ap-radius-sm: 7px;
+    --ap-field-h: 30px;
+    --ap-field-pad-y: 5px;
+    --ap-field-pad-x: 9px;
     color-scheme: light;
 
     --background: 200 18% 97%;
@@ -861,3 +865,253 @@ html[data-host="customer"] [data-landing-root] {
     transform: none;
   }
 }
+
+  /* ---------- Portal dropdown (PortalSelect): matches .field input and the portal popover ---------- */
+  .ap-select {
+    position: relative;
+    width: 100%;
+  }
+  .ap-select-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-height: var(--ap-field-h);
+    padding: var(--ap-field-pad-y) var(--ap-field-pad-x);
+    border: 1px solid var(--ap-border-strong);
+    border-radius: var(--ap-radius-sm);
+    background: var(--ap-surface);
+    color: var(--ap-text);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    box-sizing: border-box;
+    cursor: pointer;
+    outline: none;
+  }
+  .ap-select-trigger:focus-visible,
+  .ap-select.open .ap-select-trigger {
+    border-color: var(--ap-primary);
+    box-shadow: var(--ap-focus);
+  }
+  .ap-select-trigger[aria-invalid="true"] {
+    border-color: var(--ap-danger);
+  }
+  .ap-select-trigger:disabled {
+    background: var(--ap-subtle);
+    color: var(--ap-muted);
+    cursor: not-allowed;
+  }
+  .ap-select-trigger > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ap-select-placeholder {
+    color: var(--ap-muted);
+  }
+  .ap-select-chev {
+    width: 15px;
+    height: 15px;
+    flex: none;
+    color: var(--ap-muted);
+  }
+  .ap-select-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 40;
+    max-height: 240px;
+    overflow-y: auto;
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    background: var(--ap-surface);
+    border: 1px solid var(--ap-border);
+    border-radius: 10px;
+    box-shadow: var(--ap-shadow-lg);
+  }
+  .ap-select-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    color: var(--ap-text);
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .ap-select-option[data-active="true"] {
+    background: var(--ap-subtle);
+  }
+  .ap-select-option[aria-selected="true"] {
+    color: var(--ap-primary);
+    font-weight: 600;
+  }
+  .ap-select-option--placeholder {
+    color: var(--ap-muted);
+  }
+  .ap-select-check {
+    width: 15px;
+    height: 15px;
+    flex: none;
+  }
+
+  /* ---------- Portal date picker (PortalDatePicker): trigger shares the dropdown trigger styles ---------- */
+  .ap-date {
+    position: relative;
+    width: 100%;
+  }
+  .ap-date-trigger[data-invalid="true"] {
+    border-color: var(--ap-danger);
+  }
+  .ap-date.open .ap-select-trigger {
+    border-color: var(--ap-primary);
+    box-shadow: var(--ap-focus);
+  }
+  .ap-date-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 40;
+    width: 280px;
+    max-width: calc(100vw - 32px);
+    padding: 10px;
+    box-sizing: border-box;
+    background: var(--ap-surface);
+    border: 1px solid var(--ap-border);
+    border-radius: 10px;
+    box-shadow: var(--ap-shadow-lg);
+  }
+  .ap-date-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .ap-date-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ap-text);
+  }
+  .ap-date-nav {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    color: var(--ap-text-2);
+    cursor: pointer;
+  }
+  .ap-date-nav:hover {
+    background: var(--ap-subtle);
+    color: var(--ap-text);
+  }
+  .ap-date-nav:focus-visible,
+  .ap-date-day:focus-visible {
+    outline: 2px solid var(--ap-primary);
+    outline-offset: -2px;
+  }
+  .ap-date-nav svg {
+    width: 15px;
+    height: 15px;
+  }
+  .ap-date-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+  }
+  .ap-date-weekday {
+    padding: 4px 0;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ap-muted);
+  }
+  .ap-date-day {
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    color: var(--ap-text);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .ap-date-day:hover {
+    background: var(--ap-subtle);
+  }
+  .ap-date-day.is-outside {
+    color: var(--ap-muted);
+    opacity: 0.6;
+  }
+  .ap-date-day.is-today {
+    box-shadow: inset 0 0 0 1px var(--ap-primary);
+  }
+  .ap-date-day.is-selected {
+    background: var(--ap-primary);
+    color: var(--ap-surface);
+    font-weight: 600;
+    box-shadow: none;
+  }
+  .ap-date-title {
+    border: 0;
+    background: none;
+    padding: 2px 6px;
+    border-radius: 6px;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ap-text);
+    cursor: pointer;
+  }
+  .ap-date-title:hover:not(:disabled) {
+    background: var(--ap-subtle);
+  }
+  .ap-date-title:disabled {
+    cursor: default;
+  }
+  .ap-date-pick-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .ap-date-pick {
+    height: 36px;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    color: var(--ap-text);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .ap-date-pick:hover {
+    background: var(--ap-subtle);
+  }
+  .ap-date-pick.is-current {
+    box-shadow: inset 0 0 0 1px var(--ap-primary);
+    color: var(--ap-primary);
+    font-weight: 600;
+  }
+  .ap-date-pick:focus-visible {
+    outline: 2px solid var(--ap-primary);
+    outline-offset: -2px;
+  }
+  .ap-date-foot {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--ap-divider);
+  }

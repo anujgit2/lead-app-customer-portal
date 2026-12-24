@@ -1,5 +1,6 @@
 "use client";
 
+import { PortalDatePicker } from "@/components/portal/PortalDatePicker";
 import React, { useState } from "react";
 import { Controller, useForm, useFormContext } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -342,12 +343,17 @@ export function PanSearchDialog({ variant }: PanSearchDialogProps) {
                 <Label htmlFor={`${fieldId}-dob`} className="text-muted-foreground">
                   {dobLabel}
                 </Label>
-                <Input
-                  id={`${fieldId}-dob`}
-                  type="date"
-                  error={!!errors.dateOfBirth}
-                  className={inputClassName}
-                  {...register("dateOfBirth")}
+                <Controller
+                  name="dateOfBirth"
+                  control={control}
+                  render={({ field: dobField }) => (
+                    <PortalDatePicker
+                      id={`${fieldId}-dob`}
+                      value={dobField.value ?? ""}
+                      onChange={dobField.onChange}
+                      invalid={!!errors.dateOfBirth}
+                    />
+                  )}
                 />
                 {errors.dateOfBirth && (
                   <p className="text-xs text-destructive">{errors.dateOfBirth.message}</p>

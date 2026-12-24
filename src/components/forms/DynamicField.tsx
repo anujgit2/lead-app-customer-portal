@@ -1,5 +1,6 @@
 "use client";
 
+import { PortalDatePicker } from "@/components/portal/PortalDatePicker";
 import React from "react";
 import { useFormContext, useFieldArray, Controller, get } from "react-hook-form";
 import type { FormField } from "@/types";
@@ -414,22 +415,21 @@ export function DynamicField({ field, namePrefix }: DynamicFieldProps) {
       </div>
     );
   } else if (field.type === "datetime" || field.type === "date") {
-    const dateValue = watch(fieldName);
-    const isEmpty = dateValue == null || dateValue === "";
     content = (
       <>
         {labelEl}
-        <Input
-          id={fieldName}
-          type="date"
-          className={cn(
-            isEmpty &&
-              "text-muted-foreground [&::-webkit-datetime-edit]:text-muted-foreground [&::-webkit-datetime-edit-text]:text-muted-foreground [&::-webkit-datetime-edit-month-field]:text-muted-foreground [&::-webkit-datetime-edit-day-field]:text-muted-foreground [&::-webkit-datetime-edit-year-field]:text-muted-foreground"
+        <Controller
+          name={fieldName}
+          control={control}
+          render={({ field: dateField }) => (
+            <PortalDatePicker
+              id={fieldName}
+              value={dateField.value ?? ""}
+              onChange={dateField.onChange}
+              disabled={field.disabled || field.readonly}
+              invalid={!!error}
+            />
           )}
-          error={!!error}
-          disabled={field.disabled}
-          readOnly={field.readonly}
-          {...register(fieldName)}
         />
         <FieldHint text={field.helpText} />
         <FieldError message={error} />
