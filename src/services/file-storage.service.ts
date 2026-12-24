@@ -1,6 +1,7 @@
 import { getApiAuthHeaders, getApiBaseUrl } from "@/lib/axios";
 import {
   handleSessionExpired,
+  isPublicPagePath,
   isSessionExpiredRedirectSuppressed,
 } from "@/lib/session";
 import type { StoredFileReference } from "@/types";
@@ -211,15 +212,10 @@ function isObjectStorageHost(host: string): boolean {
 function redirectIfSessionExpired(): void {
   if (typeof window === "undefined" || isSessionExpiredRedirectSuppressed()) return;
   const path = window.location.pathname;
-  const isAuthPage =
-    path.startsWith("/auth/login") ||
-    path.startsWith("/auth/register") ||
-    path.startsWith("/auth/session-expired") ||
-    path.startsWith("/apply") ||
-    path.startsWith("/s/");
-  if (!isAuthPage) {
+  if (!isPublicPagePath(path)) {
     handleSessionExpired(path);
-    window.location.href = "/auth/session-expired";
+    // Straight to sign-in, with no interstitial page; replace keeps Back from returning here.
+    window.location.replace("/auth/login/");
   }
 }
 

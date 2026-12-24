@@ -1,4 +1,4 @@
-import type { FieldOption, FormData, FormField, FormTemplate, StoredFileReference } from "@/types";
+import type { FieldOption, FormData, FormField, FormTemplate, MaskConfig, StoredFileReference } from "@/types";
 import { getAddressSubfields, isPlainObject } from "@/utils/address-field";
 import { isFieldVisible } from "@/utils/rule-engine";
 import { isConsentAccepted } from "@/utils/consent";
@@ -16,6 +16,9 @@ export interface ReviewItem {
   value: unknown;
   type?: string;
   options?: FieldOption[];
+  /** The field's input mask and prefix, so the review shows the value as the form does. */
+  mask?: MaskConfig;
+  prefix?: string;
 }
 
 export interface ProvidedDoc {
@@ -128,6 +131,8 @@ export function collectReviewItems(fields: FormField[], data: Scope, ...scopes: 
         field.type === "consent" && !isConsentAccepted(value, field.consent?.version) ? undefined : value,
       type: field.type,
       options: field.options,
+      mask: field.mask,
+      prefix: field.prefix,
     });
   }
 

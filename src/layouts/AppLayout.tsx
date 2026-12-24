@@ -4,18 +4,15 @@ import React, { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  LayoutDashboard,
-  FileText,
   Files,
   User,
   Users,
   LogOut,
   Menu,
   X,
-  Bell,
-  ChevronDown,
   Loader2,
-  UserPlus,
+  Briefcase,
+  ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/auth.store";
@@ -33,14 +30,38 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
+import { BUSINESS_LOAN_HREF, useBusinessLoanEntry } from "@/features/loan-application/useBusinessLoanEntry";
 
-const NAV_ITEMS = [
-  { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { label: "Applications", href: "/applications", icon: FileText },
+// Overview (dashboard) is hidden from the menu; its route still exists.
+type NavItem = {
+  label: string;
+  href: string;
+  icon: React.ComponentType<{ className?: string }>;
+  /** Loan types grouped under one menu; the parent href is the Apply for loan page. */
+  children?: { label: string; href: string }[];
+};
+
+const NAV_ITEMS: NavItem[] = [
+  {
+    label: "Apply for loan",
+    href: "/apply-for-loan/",
+    icon: Briefcase,
+    children: [
+      { label: "Business loan", href: "/apply-for-loan/business/" },
+      { label: "Personal loan", href: "/apply-for-loan/personal/" },
+      { label: "Existing applications", href: "/applications/" },
+    ],
+  },
   { label: "Profiles", href: "/profiles", icon: Users },
-  { label: "Documents", href: "/documents", icon: Files },
-  { label: "Invite", href: "/invite", icon: UserPlus },
+  { label: "Documents", href: "/documents/dashboard/", icon: Files },
 ];
+
+/** Exact-section match: "/profile" is active on /profile but not on /profiles. */
+function isNavActive(pathname: string, href: string): boolean {
+  const current = pathname.replace(/\/+$/, "");
+  const base = href.replace(/\/+$/, "");
+  return current === base || current.startsWith(`${base}/`);
+}
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -51,6 +72,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   const router = useRouter();
   const { user } = useAuthStore();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const businessLoan = useBusinessLoanEntry();
   const authorized = useSyncExternalStore(subscribeAuthStorage, hasAccessToken, () => false);
   const sessionLocked = useSyncExternalStore(subscribeIdleLock, isIdleLocked, () => false);
 
@@ -81,7 +103,8 @@ export function AppLayout({ children }: AppLayoutProps) {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="sticky top-0 z-40 flex h-[60px] items-center justify-between gap-2 border-b border-border bg-card px-2 min-[901px]:gap-4 min-[901px]:px-4">
+      <div className="sticky top-0 z-40 bg-background px-3 pb-2 pt-3 sm:px-5">
+      <header className="relative mx-auto flex h-14 max-w-screen-2xl items-center justify-between gap-2 rounded-full border border-border bg-card px-2 shadow-md min-[901px]:px-3">
         <div className="flex min-w-0 items-center gap-2 min-[901px]:gap-4">
           <Button
             type="button"
@@ -98,22 +121,50 @@ export function AppLayout({ children }: AppLayoutProps) {
             <img src="/brand/loantris-primary.svg" alt="Loantris" width={141} height={32} className="h-6 w-auto shrink-0" />
           </Link>
 
-          <nav className="hidden items-center gap-0.5 min-[901px]:flex" aria-label="Main">
+          <nav
+            className="absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 items-center gap-1 min-[901px]:flex"
+            aria-label="Main"
+          >
             {NAV_ITEMS.map((item) => {
-              const active = pathname.startsWith(item.href);
+              const active = isNavActive(pathname, item.href);
+              const pillClass = cn(
+                "inline-flex h-8 items-center rounded-full px-3.5 text-[13px] font-medium transition-colors duration-150",
+                active
+                  ? "bg-primary-soft text-primary-soft-foreground"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              );
+              if (item.children) {
+                return (
+                  <DropdownMenu key={item.href}>
+                    <DropdownMenuTrigger asChild>
+                      <button type="button" className={pillClass} aria-current={active ? "page" : undefined}>
+                        {item.label}
+                        <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      {item.children.map((child) => (
+                        <DropdownMenuItem
+                          key={child.href}
+                          onSelect={() => {
+                            if (child.href === BUSINESS_LOAN_HREF) void businessLoan.open();
+                            else router.push(child.href);
+                          }}
+                        >
+                          {child.label}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                );
+              }
               return (
                 <Link
                   key={item.href}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "inline-flex h-9 items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors duration-150",
-                    active
-                      ? "bg-primary-soft text-primary-soft-foreground"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                  )}
+                  className={pillClass}
                 >
-                  <item.icon className="h-4 w-4" />
                   {item.label}
                 </Link>
               );
@@ -122,27 +173,14 @@ export function AppLayout({ children }: AppLayoutProps) {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="relative [&_svg]:size-5"
-            aria-label="Notifications"
-          >
-            <Bell />
-            <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-danger shadow-[0_0_0_2px_hsl(var(--card))]" />
-          </Button>
-
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" variant="ghost" className="gap-2 px-2">
-                <Avatar className="h-7 w-7">
-                  <AvatarFallback className="bg-primary text-xs text-primary-foreground">
+              <Button type="button" variant="ghost" size="icon" className="h-9 w-9 rounded-full" aria-label="Account menu">
+                <Avatar className="h-8 w-8">
+                  <AvatarFallback className="bg-primary text-xs font-semibold text-primary-foreground">
                     {initials}
                   </AvatarFallback>
                 </Avatar>
-                <span className="hidden min-[901px]:inline">{user?.firstName}</span>
-                <ChevronDown className="hidden text-muted-foreground min-[901px]:block" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-60">
@@ -167,6 +205,7 @@ export function AppLayout({ children }: AppLayoutProps) {
           </DropdownMenu>
         </div>
       </header>
+      </div>
 
       {mobileOpen && (
         <div className="fixed inset-0 z-[70] min-[901px]:hidden">
@@ -198,22 +237,42 @@ export function AppLayout({ children }: AppLayoutProps) {
             <nav className="flex flex-col gap-0.5">
               {NAV_ITEMS.map((item) => {
                 const active = pathname.startsWith(item.href);
+                const linkClass = cn(
+                  "inline-flex h-9 items-center gap-2 rounded-md px-3 text-sm font-medium",
+                  active
+                    ? "bg-primary-soft text-primary-soft-foreground"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                );
                 return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setMobileOpen(false)}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "inline-flex h-9 items-center gap-2 rounded-md px-3 text-sm font-medium",
-                      active
-                        ? "bg-primary-soft text-primary-soft-foreground"
-                        : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                    )}
-                  >
-                    <item.icon className="h-4 w-4" />
-                    {item.label}
-                  </Link>
+                  <React.Fragment key={item.href}>
+                    <Link
+                      href={item.href}
+                      onClick={() => setMobileOpen(false)}
+                      aria-current={active ? "page" : undefined}
+                      className={linkClass}
+                    >
+                      <item.icon className="h-4 w-4" />
+                      {item.label}
+                    </Link>
+                    {item.children
+                      ? item.children.map((child) => (
+                          <Link
+                            key={child.href}
+                            href={child.href}
+                            onClick={(event) => {
+                              setMobileOpen(false);
+                              if (child.href === BUSINESS_LOAN_HREF) {
+                                event.preventDefault();
+                                void businessLoan.open();
+                              }
+                            }}
+                            className="inline-flex h-9 items-center rounded-md pl-9 pr-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                          >
+                            {child.label}
+                          </Link>
+                        ))
+                      : null}
+                  </React.Fragment>
                 );
               })}
             </nav>
@@ -224,6 +283,7 @@ export function AppLayout({ children }: AppLayoutProps) {
       <main>
         <div className="mx-auto max-w-screen-2xl">{children}</div>
       </main>
+      {businessLoan.dialog}
     </div>
   );
 }

@@ -14,7 +14,7 @@ type FlowStep = "register" | "verify-email" | "ready";
 
 interface SelfServeRegisterFlowProps {
   /** Set when the visitor arrived through a user-to-user invitation link. */
-  invitation?: { token: string; email: string };
+  invitation?: { token: string; email: string; fullName?: string; mobile?: string };
 }
 
 export function SelfServeRegisterFlow({ invitation }: SelfServeRegisterFlowProps = {}) {

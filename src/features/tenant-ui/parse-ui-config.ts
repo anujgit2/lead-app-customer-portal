@@ -16,6 +16,8 @@ import type {
 const FIELD_TYPE: Record<UiFieldKey, UiFieldType> = {
   identifier: "text",
   fullName: "text",
+  firstName: "text",
+  lastName: "text",
   email: "email",
   phone: "tel",
   password: "password",
@@ -28,7 +30,7 @@ const FIELD_TYPE: Record<UiFieldKey, UiFieldType> = {
 
 const FORM_FIELDS: Record<UiFormId, UiFieldKey[]> = {
   signin: ["identifier", "password", "rememberMe"],
-  signup: ["fullName", "email", "phone", "password", "acceptTerms"],
+  signup: ["fullName", "firstName", "lastName", "email", "phone", "password", "acceptTerms"],
   otp: ["otp"],
   forgotPassword: ["email"],
   resetPassword: ["otp", "newPassword", "confirmPassword"],
@@ -36,7 +38,8 @@ const FORM_FIELDS: Record<UiFormId, UiFieldKey[]> = {
 
 const MINIMUM_FIELDS: Record<UiFormId, UiFieldKey[]> = {
   signin: ["identifier", "password"],
-  signup: ["fullName", "email", "phone", "password", "acceptTerms"],
+  // The name is not a minimum field: signup uses either fullName or firstName + lastName (see resolveSignupName).
+  signup: ["email", "phone", "password", "acceptTerms"],
   otp: ["otp"],
   forgotPassword: ["email"],
   resetPassword: ["otp", "newPassword", "confirmPassword"],
@@ -90,6 +93,7 @@ function parseField(raw: unknown, formId: UiFormId, defaults: UiFormField[]): Ui
   const label = text(item.label, 120) ?? fallback?.label;
   if (!label) return null;
   const width = item.width === "half" ? "half" : "full";
+  const order = typeof item.order === "number" && Number.isFinite(item.order) ? item.order : fallback?.order;
   return {
     key,
     type: canonical,
@@ -97,7 +101,24 @@ function parseField(raw: unknown, formId: UiFormId, defaults: UiFormField[]): Ui
     placeholder: text(item.placeholder, 160) ?? fallback?.placeholder,
     width,
     required: typeof item.required === "boolean" ? item.required : (fallback?.required ?? canonical !== "checkbox"),
+    ...(order === undefined ? {} : { order }),
   };
+}
+
+/**
+ * Fields in their configured order. Lower `order` comes first. Fields with no order follow the ordered ones,
+ * in the order they were given. The input array is not changed.
+ */
+export function sortFieldsByOrder<T extends { order?: number }>(fields: T[]): T[] {
+  return fields
+    .map((field, index) => ({ field, index }))
+    .sort((a, b) => {
+      const left = a.field.order ?? Number.POSITIVE_INFINITY;
+      const right = b.field.order ?? Number.POSITIVE_INFINITY;
+      if (left !== right) return left < right ? -1 : 1;
+      return a.index - b.index;
+    })
+    .map(({ field }) => field);
 }
 
 function parseFields(raw: unknown, formId: UiFormId, defaults: UiFormConfig): UiFormField[] {
@@ -115,7 +136,23 @@ function parseFields(raw: unknown, formId: UiFormId, defaults: UiFormConfig): Ui
     const fallback = defaults.fields.find((field) => field.key === key);
     if (fallback) parsed.push(fallback);
   }
-  return parsed.length > 0 ? parsed : defaults.fields;
+  const named = formId === "signup" ? resolveSignupName(parsed, defaults.fields) : parsed;
+  return named.length > 0 ? sortFieldsByOrder(named) : defaults.fields;
+}
+
+/**
+ * Signup takes the name either as one `fullName` field or as `firstName` + `lastName`. Both names configured
+ * means the split form. Anything else falls back to one `fullName` field, and a lone first or last name is dropped.
+ */
+function resolveSignupName(parsed: UiFormField[], defaults: UiFormField[]): UiFormField[] {
+  const keys = new Set(parsed.map((field) => field.key));
+  if (keys.has("firstName") && keys.has("lastName")) {
+    return parsed.filter((field) => field.key !== "fullName");
+  }
+  const withoutSplit = parsed.filter((field) => field.key !== "firstName" && field.key !== "lastName");
+  if (keys.has("fullName")) return withoutSplit;
+  const fallback = defaults.find((field) => field.key === "fullName");
+  return fallback ? [...withoutSplit, fallback] : withoutSplit;
 }
 
 function parseLinks(raw: unknown, defaults: UiFormLink[]): UiFormLink[] {

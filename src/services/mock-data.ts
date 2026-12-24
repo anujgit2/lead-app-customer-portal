@@ -11,6 +11,8 @@ export const MOCK_USER: User = {
   emailVerified: true,
   phoneVerified: true,
   status: "ACTIVE",
+  accountId: "10000001",
+  memberSince: "2024-01-15T10:00:00Z",
   createdAt: "2024-01-15T10:00:00Z",
   updatedAt: "2024-06-01T14:30:00Z",
 };

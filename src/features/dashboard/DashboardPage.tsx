@@ -29,6 +29,7 @@ import {
   ApplicationProgress,
 } from "@/features/applications/ApplicationSummaryCard";
 import { getApplicationHref } from "@/features/applications/ApplicationsTable";
+import { leadRows } from "@/features/applications/lead-rows";
 import { UploadDialog } from "@/features/documents/components/UploadDialog";
 import { useDocuments } from "@/features/documents/api/queries";
 import type { PortalDocument } from "@/features/documents/types";
@@ -38,7 +39,8 @@ import { formatProfileDay, formatProfileTime, profileTypeLabel, showIdentifier }
 import { ApplyLoanMenu } from "@/features/loan-application/ApplyLoanMenu";
 import { parseApiError } from "@/lib/api-error";
 import { cn } from "@/lib/utils";
-import { applicationService } from "@/services/application.service";
+import { applicationService, programNameCatalog } from "@/services/application.service";
+import { leadService } from "@/services/lead.service";
 import { useAuthStore } from "@/store/auth.store";
 import type { ApplicationStatus, LoanApplication } from "@/types";
 
@@ -53,6 +55,16 @@ const VERB: Record<ApplicationStatus, string> = {
   approved: "approved",
   rejected: "was rejected",
   disbursed: "was disbursed",
+};
+
+/** Most recent items shown per kind (applications, profiles, documents). */
+const RECENT_PER_KIND = 5;
+
+/** Where "View all" lands for each kind: that kind's own dashboard. */
+const VIEW_ALL: Record<ActivityKind, { label: string; href: string }> = {
+  app: { label: "applications", href: "/applications" },
+  prof: { label: "profiles", href: "/profiles" },
+  doc: { label: "documents", href: "/documents/dashboard/" },
 };
 
 const FILTERS: { key: ActivityFilter; label: string }[] = [
@@ -173,12 +185,27 @@ export function DashboardPage() {
       return status !== 401 && status !== 403 && failureCount < 2;
     },
   });
+  const leadsQuery = useQuery({
+    queryKey: ["customer-leads"],
+    queryFn: () => leadService.list(),
+  });
+  const programNamesQuery = useQuery({
+    queryKey: ["program-name-catalog"],
+    queryFn: programNameCatalog,
+  });
   const profilesQuery = useProfiles({ page: 0, size: 100 });
   const individualQuery = useProfiles({ page: 0, size: 1, type: "INDIVIDUAL" });
   const businessQuery = useProfiles({ page: 0, size: 1, type: "BUSINESS" });
   const documentsQuery = useDocuments({});
 
-  const applications = applicationsQuery.data;
+  // Leads the customer has accepted that are not converted yet. They show with applications, as on the Applications page.
+  const applications = useMemo(
+    () => [
+      ...(applicationsQuery.data ?? []),
+      ...leadRows(leadsQuery.data ?? [], programNamesQuery.data ?? new Map<string, string>()),
+    ],
+    [applicationsQuery.data, leadsQuery.data, programNamesQuery.data]
+  );
   const documents = documentsQuery.data ?? [];
   const profiles = profilesQuery.data?.content ?? [];
 
@@ -241,7 +268,13 @@ export function DashboardPage() {
         icon: Upload,
       };
     });
-    return [...applicationEvents, ...profileEvents, ...documentEvents].sort((left, right) => right.at - left.at);
+    const newestFirst = (list: ActivityEvent[]) =>
+      [...list].sort((left, right) => right.at - left.at).slice(0, RECENT_PER_KIND);
+    return [
+      ...newestFirst(applicationEvents),
+      ...newestFirst(profileEvents),
+      ...newestFirst(documentEvents),
+    ].sort((left, right) => right.at - left.at);
   }, [applications, documents, profiles]);
 
   if (applicationsQuery.isError) {
@@ -270,7 +303,7 @@ export function DashboardPage() {
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-  const appsLoading = applicationsQuery.isLoading && !applications;
+  const appsLoading = applicationsQuery.isLoading && !applicationsQuery.data;
   const profilesLoading = profilesQuery.isLoading && !profilesQuery.data;
   const documentsLoading = documentsQuery.isLoading && !documentsQuery.data;
   const feedLoading = (appsLoading || profilesLoading || documentsLoading) && events.length === 0;
@@ -448,6 +481,21 @@ export function DashboardPage() {
               </div>
             ))
           )}
+
+          <nav
+            aria-label="View all activity"
+            className="flex flex-wrap gap-x-5 gap-y-2 border-t border-border px-4 py-3 sm:px-5"
+          >
+            {(filter === "all" ? (["app", "prof", "doc"] as const) : ([filter] as const)).map((kind) => (
+              <Link
+                key={kind}
+                href={VIEW_ALL[kind].href}
+                className="text-[13px] font-medium text-primary hover:underline"
+              >
+                View all {VIEW_ALL[kind].label}
+              </Link>
+            ))}
+          </nav>
         </section>
 
         <aside className="flex flex-col gap-4 min-[960px]:sticky min-[960px]:top-[76px]" aria-label="Overview and shortcuts">
@@ -478,7 +526,7 @@ export function DashboardPage() {
                 </Link>
               </li>
               <li>
-                <Link href="/documents" className={railItemClass}>
+                <Link href="/documents/dashboard/" className={railItemClass}>
                   <RailIcon tone="tone-success" icon={Files} />
                   <RailCopy
                     title="Documents"

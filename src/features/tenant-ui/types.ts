@@ -7,6 +7,8 @@ export type UiFormId = "signin" | "signup" | "otp" | "forgotPassword" | "resetPa
 export type UiFieldKey =
   | "identifier"
   | "fullName"
+  | "firstName"
+  | "lastName"
   | "email"
   | "phone"
   | "password"
@@ -27,6 +29,8 @@ export interface UiFormField {
   placeholder?: string;
   width: UiFieldWidth;
   required: boolean;
+  /** Position in the form. Lower comes first. Fields without an order keep their place after the ordered ones. */
+  order?: number;
 }
 
 export interface UiFormLink {

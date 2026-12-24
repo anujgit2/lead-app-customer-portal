@@ -23,8 +23,10 @@ interface DashboardDocumentPickerProps {
   documentCode: string;
   /** Shown in the title and empty state, e.g. "bank statement". */
   documentLabel: string;
-  /** Attaches the chosen document. The picker closes when this resolves. */
-  onPick: (document: PortalDocument) => Promise<void>;
+  /** How many documents the customer may choose at once. Defaults to 1, which is a single choice. */
+  maxSelect?: number;
+  /** Attaches the chosen documents, in the order they were listed. The picker closes when this resolves. */
+  onPick: (documents: PortalDocument[]) => Promise<void>;
 }
 
 /**
@@ -36,11 +38,12 @@ export function DashboardDocumentPicker({
   onOpenChange,
   documentCode,
   documentLabel,
+  maxSelect = 1,
   onPick,
 }: DashboardDocumentPickerProps) {
   const documents = useDocuments({});
   const types = useDocumentTypes(open);
-  const [chosenId, setChosenId] = useState<string | null>(null);
+  const [chosenIds, setChosenIds] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -49,24 +52,33 @@ export function DashboardDocumentPicker({
     () => (documents.data ?? []).filter((document) => typeId !== undefined && document.typeId === typeId),
     [documents.data, typeId],
   );
-  const chosen = matching.find((document) => document.id === chosenId) ?? null;
+  const chosen = matching.filter((document) => chosenIds.includes(document.id));
+
+  function toggle(id: string) {
+    setChosenIds((current) => {
+      if (current.includes(id)) return current.filter((value) => value !== id);
+      if (maxSelect <= 1) return [id];
+      if (current.length >= maxSelect) return current;
+      return [...current, id];
+    });
+  }
 
   function close(next: boolean) {
     if (submitting) return;
     if (!next) {
-      setChosenId(null);
+      setChosenIds([]);
       setFailure(null);
     }
     onOpenChange(next);
   }
 
   async function attach() {
-    if (!chosen) return;
+    if (chosen.length === 0) return;
     setSubmitting(true);
     setFailure(null);
     try {
       await onPick(chosen);
-      setChosenId(null);
+      setChosenIds([]);
       onOpenChange(false);
     } catch (error) {
       setFailure(error instanceof Error ? error.message : "We could not attach that document. Please try again.");
@@ -84,7 +96,9 @@ export function DashboardDocumentPicker({
         <DialogHeader>
           <DialogTitle>Choose from your documents</DialogTitle>
           <DialogDescription>
-            Pick a {documentLabel} already on your dashboard. Your partner sees the version you choose.
+            {maxSelect > 1
+              ? `Pick up to ${maxSelect} ${documentLabel} already on your dashboard. Your partner sees the version you choose.`
+              : `Pick a ${documentLabel} already on your dashboard. Your partner sees the version you choose.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -109,14 +123,15 @@ export function DashboardDocumentPicker({
         ) : (
           <ul className="grid max-h-72 gap-2 overflow-y-auto" aria-label="Your matching documents">
             {matching.map((document) => {
-              const selected = document.id === chosenId;
+              const selected = chosenIds.includes(document.id);
+              const full = !selected && maxSelect > 1 && chosenIds.length >= maxSelect;
               return (
                 <li key={document.id}>
                   <button
                     type="button"
                     aria-pressed={selected}
-                    disabled={submitting}
-                    onClick={() => setChosenId(document.id)}
+                    disabled={submitting || full}
+                    onClick={() => toggle(document.id)}
                     className={`flex w-full items-start gap-3 rounded-md border p-3 text-left transition-colors duration-150 ${
                       selected ? "border-primary bg-primary-soft" : "border-border hover:bg-muted/60"
                     }`}
@@ -141,8 +156,8 @@ export function DashboardDocumentPicker({
           <Button type="button" variant="outline" onClick={() => close(false)} disabled={submitting}>
             Cancel
           </Button>
-          <Button type="button" onClick={() => void attach()} disabled={!chosen} loading={submitting}>
-            Attach document
+          <Button type="button" onClick={() => void attach()} disabled={chosen.length === 0} loading={submitting}>
+            {chosen.length > 1 ? `Attach ${chosen.length} documents` : "Attach document"}
           </Button>
         </DialogFooter>
       </DialogContent>

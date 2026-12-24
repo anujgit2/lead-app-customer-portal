@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { FormWizard } from "@/features/loan-application/FormWizard";
 import { ApplicationViewScreen } from "@/features/loan-application/ApplicationViewScreen";
+import type { DocumentStorage } from "@/components/forms/application-context";
 import {
   applicationService,
   resolveApplicationFormData,
@@ -62,6 +63,18 @@ function ResumeContent() {
     [application, product]
   );
 
+  // Files are stored on the customer's documents dashboard; the draft keeps only a reference to each one.
+  // Removing a reference drops it from the draft when the draft is saved; the dashboard file stays.
+  const documentStorage = useMemo<DocumentStorage>(
+    () => ({
+      upload: (file, documentType, signal) =>
+        applicationService.uploadDraftDocument(applicationId, documentType, file, signal),
+      remove: () => Promise.resolve(),
+      attach: (document, documentType) => applicationService.attachDraftDocument(applicationId, documentType, document),
+    }),
+    [applicationId]
+  );
+
   if (!applicationId) {
     return (
       <PageShell width="narrow">
@@ -109,6 +122,7 @@ function ResumeContent() {
       initialFormData={initialFormData}
       programId={application.programId}
       applicationNumber={application.applicationNumber}
+      documentStorage={documentStorage}
     />
   );
 }

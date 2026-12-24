@@ -55,6 +55,7 @@ export function EmailVerificationForm({
   const [resent, setResent] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [isVerifying, setIsVerifying] = useState(false);
+  const [isResending, setIsResending] = useState(false);
   const inputs = useRef<Array<HTMLInputElement | null>>([]);
   const otpField = formCopy.fields.find((field) => field.key === "otp");
   const masked = maskEmail(email);
@@ -65,6 +66,26 @@ export function EmailVerificationForm({
     const timer = window.setTimeout(() => setCooldown((current) => current - 1), 1000);
     return () => window.clearTimeout(timer);
   }, [cooldown]);
+
+  const onResend = async () => {
+    if (isResending || cooldown > 0) return;
+    setIsResending(true);
+    try {
+      await authService.resendOtp({ userId, channel: "EMAIL", destination: email });
+      setResent(true);
+      const wait = formCopy.resendCooldownSeconds ?? 0;
+      if (wait > 0) setCooldown(wait);
+      toast.success("A new code has been sent to your email.");
+    } catch (err: unknown) {
+      const message =
+        err && typeof err === "object" && "message" in err
+          ? String((err as { message: string }).message)
+          : "Could not send a new code. Please try again.";
+      toast.error(message);
+    } finally {
+      setIsResending(false);
+    }
+  };
 
   const onSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -193,12 +214,9 @@ export function EmailVerificationForm({
             {resent ? "A new code is on its way. " : "Did not get it? Check your spam folder or "}
             <button
               type="button"
-              disabled={cooldown > 0}
-              onClick={() => {
-                setResent(true);
-                const wait = formCopy.resendCooldownSeconds ?? 0;
-                if (wait > 0) setCooldown(wait);
-              }}
+              disabled={cooldown > 0 || isResending}
+              aria-busy={isResending}
+              onClick={() => void onResend()}
               className="inline min-h-6 p-0 text-xs font-semibold text-primary transition-colors duration-150 hover:underline disabled:pointer-events-none disabled:opacity-60"
             >
               {cooldown > 0 ? `${formCopy.resendLabel} (${cooldown}s)` : formCopy.resendLabel}

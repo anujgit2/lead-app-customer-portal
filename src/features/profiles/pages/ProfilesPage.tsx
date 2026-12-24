@@ -1,9 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -21,7 +24,7 @@ import {
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader, PageShell } from "@/components/PageShell";
-import { SortableTableHead, type SortDirection } from "@/components/SortableTableHead";
+import type { SortDirection } from "@/components/SortableTableHead";
 import { BlockSkeleton } from "@/components/TableSkeleton";
 import { Input } from "@/components/ui/input";
 import {
@@ -31,14 +34,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { parseApiError } from "@/lib/api-error";
 import { cn } from "@/lib/utils";
 import type { CustomerProfileListFilters, CustomerProfileSummary, CustomerProfileType } from "@/types";
@@ -85,7 +80,79 @@ function updatedTime(value: string): number {
 
 const TypeBadge = ProfileTypeBadge;
 const StatusBadge = ProfileStatusBadge;
-const SortHeader = SortableTableHead<SortKey>;
+// Table markup matches the documents table: a plain table in a scroll area, a muted header band,
+// 13px cells and rows divided by a border line with a light hover.
+function Table({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <div className="scroll overflow-x-auto">
+      <table className={cn("w-full min-w-[560px] text-left", className)}>{children}</table>
+    </div>
+  );
+}
+
+function TableHeader({ children }: { children: ReactNode }) {
+  return <thead className="bg-muted/50 text-[12px] font-semibold text-muted-foreground">{children}</thead>;
+}
+
+function TableBody({ children }: { children: ReactNode }) {
+  return <tbody>{children}</tbody>;
+}
+
+function TableRow({ className, ...props }: ComponentProps<"tr">) {
+  return (
+    <tr
+      className={cn("border-t border-border transition-colors duration-150 hover:bg-muted/40", className)}
+      {...props}
+    />
+  );
+}
+
+function TableHead({ className, ...props }: ComponentProps<"th">) {
+  return <th className={cn("px-3 py-2 text-left font-semibold", className)} {...props} />;
+}
+
+function TableCell({ className, ...props }: ComponentProps<"td">) {
+  return <td className={cn("px-3 py-2.5 text-[13px] text-foreground", className)} {...props} />;
+}
+
+function SortHeader({
+  label,
+  column,
+  sort,
+  dir,
+  onSort,
+  align,
+  className,
+}: {
+  label: string;
+  column: SortKey;
+  sort: SortKey;
+  dir: SortDirection;
+  onSort: (column: SortKey) => void;
+  align?: "right";
+  className?: string;
+}) {
+  const active = sort === column;
+  const Icon = !active ? ArrowUpDown : dir === "asc" ? ArrowUp : ArrowDown;
+  return (
+    <TableHead
+      aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}
+      className={cn(active && "text-foreground", align === "right" && "text-right", className)}
+    >
+      <button
+        type="button"
+        className={cn(
+          "inline-flex cursor-pointer items-center gap-1 rounded-sm font-semibold transition-colors duration-150 hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+          align === "right" && "ml-auto"
+        )}
+        onClick={() => onSort(column)}
+      >
+        {label}
+        <Icon className="h-3.5 w-3.5" aria-hidden />
+      </button>
+    </TableHead>
+  );
+}
 
 function VersionTag({ version }: { version: number }) {
   return (
@@ -361,16 +428,16 @@ export function ProfilesPage() {
       </div>
 
       <section
-        className="overflow-hidden rounded-lg border border-border bg-card shadow-sm"
+        className="card min-w-0 p-0"
         aria-label="Profiles list"
       >
         {loading ? <ProfileSkeleton view={view} /> : null}
 
         {!loading && view === "table" ? (
-          <Table className="[&_td]:px-3 [&_th]:h-9 [&_th]:px-3">
+          <Table>
             <caption className="sr-only">Profiles</caption>
             <TableHeader>
-              <TableRow className="hover:bg-transparent">
+              <TableRow className="border-t-0 hover:bg-transparent">
                 <SortHeader label="Profile" column="name" sort={sort} dir={dir} onSort={changeSort} />
                 <TableHead>Type</TableHead>
                 <TableHead>Status</TableHead>
@@ -484,39 +551,37 @@ export function ProfilesPage() {
           )
         ) : null}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-3 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-2.5">
           <p className="text-[13px] text-muted-foreground" role="status">
             {loading ? "Loading profiles" : listCount(total, page, size, rows.length)}
           </p>
           {showPagination ? (
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1.5">
-              <Button
+              <button
                 type="button"
-                variant="outline"
-                size="icon-sm"
+                className="btn sm"
                 aria-label="Previous page"
                 disabled={loading || page <= 0}
                 onClick={() => setPage((current) => Math.max(0, current - 1))}
               >
-                <ChevronLeft className="h-3.5 w-3.5" />
-              </Button>
+                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
               <span
                 className="min-w-14 text-center text-[13px] tabular-nums text-muted-foreground"
                 aria-live="polite"
               >
                 {currentPage} of {totalPages}
               </span>
-              <Button
+              <button
                 type="button"
-                variant="outline"
-                size="icon-sm"
+                className="btn sm"
                 aria-label="Next page"
                 disabled={loading || page + 1 >= totalPages}
                 onClick={() => setPage((current) => current + 1)}
               >
-                <ChevronRight className="h-3.5 w-3.5" />
-              </Button>
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
             </div>
           </div>
           ) : null}

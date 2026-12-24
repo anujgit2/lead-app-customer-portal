@@ -282,7 +282,7 @@ export function DocumentsList({
           }}
           documentCode={pickingFor.type}
           documentLabel={pickingFor.label.toLowerCase()}
-          onPick={(document) => attachFromDashboard(pickingFor, document)}
+          onPick={([document]) => attachFromDashboard(pickingFor, document)}
         />
       )}
     </section>

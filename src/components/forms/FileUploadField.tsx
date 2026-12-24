@@ -18,6 +18,8 @@ import {
   useSyncFormToWizard,
 } from "@/components/forms/application-context";
 import { parseApiError } from "@/lib/api-error";
+import { DashboardDocumentPicker } from "@/features/documents/components/DashboardDocumentPicker";
+import type { PortalDocument } from "@/features/documents/types";
 import { toast } from "sonner";
 import type { StoredFileReference } from "@/types";
 
@@ -71,6 +73,7 @@ export function FileUploadField({
   const publishedItemsRef = useRef<Set<string>>(new Set());
   const applicationId = useApplicationId();
   const documentStorage = useDocumentStorage();
+  const [pickerOpen, setPickerOpen] = useState(false);
   const syncFormToWizard = useSyncFormToWizard();
   const onChangeRef = useRef(onChange);
   const storedItemsRef = useRef(storedItems);
@@ -197,6 +200,24 @@ export function FileUploadField({
     [applicationId, documentStorage, documentType, publish, remaining]
   );
 
+  /** Adds a dashboard document to this slot, the same way a finished upload is added. */
+  const attachFromDashboard = async (document: PortalDocument) => {
+    if (!documentStorage?.attach || !documentType) return;
+    const storageFile = await documentStorage.attach(document, documentType);
+    const item: FileItem = {
+      id: newLocalId(),
+      fileName: storageFile.fileName,
+      contentType: storageFile.contentType,
+      sizeBytes: storageFile.meta.sizeBytes,
+      status: "success",
+      storageFile: { ...storageFile, type: documentType },
+    };
+    const nextTransient = [...transientItemsRef.current, item];
+    transientItemsRef.current = nextTransient;
+    setTransientItems(nextTransient);
+    publish(nextTransient);
+  };
+
   const removeFile = (item: FileItem) => {
     uploadsRef.current.get(item.id)?.abort();
     uploadsRef.current.delete(item.id);
@@ -239,8 +260,35 @@ export function FileUploadField({
     disabled: remaining <= 0,
   });
 
+  const canChooseFromDocuments = remaining > 0 && !!documentStorage?.attach && !!documentType;
+
   return (
     <div className="space-y-2">
+      {canChooseFromDocuments && (
+        <button
+          type="button"
+          className="btn sm"
+          onClick={() => setPickerOpen(true)}
+        >
+          Choose from my documents
+        </button>
+      )}
+      {pickerOpen && documentType && (
+        <DashboardDocumentPicker
+          open
+          onOpenChange={(next) => {
+            if (!next) setPickerOpen(false);
+          }}
+          documentCode={documentType}
+          documentLabel={documentType.toLowerCase().replace(/_/g, " ")}
+          maxSelect={remaining}
+          onPick={async (documents) => {
+            for (const document of documents) {
+              await attachFromDashboard(document);
+            }
+          }}
+        />
+      )}
       {remaining > 0 && (
         <div
           {...getRootProps()}

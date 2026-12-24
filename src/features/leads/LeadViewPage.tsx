@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { FormWizard } from "@/features/loan-application/FormWizard";
+import { LoadingProgressDialog } from "@/features/loan-application/LoadingProgressDialog";
 import { ApplicationViewScreen } from "@/features/loan-application/ApplicationViewScreen";
 import { PageShell } from "@/components/PageShell";
 import { ErrorState } from "@/components/ErrorState";
@@ -19,7 +20,6 @@ import {
 import { normalizeTemplateAuto } from "@/utils/template-mapper";
 import { documentSpecsFromConfiguration } from "@/features/documents/utils/document-spec";
 import { RequestedDocumentsChecklist } from "@/features/leads/RequestedDocumentsChecklist";
-import { agentEditedForms } from "@/utils/lead-provenance";
 import type { LoanApplication } from "@/types";
 
 /** A submitted lead shaped as a loan application, for the application view. Leads have no application record. */
@@ -42,6 +42,13 @@ import type { FormData, LoanProduct } from "@/types";
 
 export function LeadViewPage() {
   const router = useRouter();
+  const [submitting, setSubmitting] = useState(false);
+  // After a submit, show progress briefly, then land on the applications dashboard.
+  useEffect(() => {
+    if (!submitting) return;
+    const timer = setTimeout(() => router.replace("/applications"), 1600);
+    return () => clearTimeout(timer);
+  }, [submitting, router]);
   const searchParams = useSearchParams();
   const leadId = searchParams.get("id") ?? "";
 
@@ -50,6 +57,13 @@ export function LeadViewPage() {
     queryFn: () => leadService.get(leadId),
     enabled: !!leadId,
   });
+
+  // A lead that is still being filled in (partner invite, program link, applications list) continues in the
+  // same application form the customer gets from "Apply for loan". Submitted leads stay on the read-only view.
+  const continueInForm = !!lead.data && !lead.data.submitted;
+  useEffect(() => {
+    if (continueInForm) router.replace(`/apply-for-loan/business/form/?id=${encodeURIComponent(leadId)}`);
+  }, [continueInForm, leadId, router]);
 
   // The product is rebuilt from the snapshot the lead was created with, so later catalog edits
   // do not change this form.
@@ -126,21 +140,15 @@ export function LeadViewPage() {
     );
   }
 
-  if (!wizardBackend) return null;
+  if (continueInForm || !wizardBackend) return null;
 
   const latestRequest = lead.data.requests.at(-1);
-  const agentEdited = agentEditedForms(lead.data.properties, product.templates);
 
   return (
     <>
       {latestRequest && lead.data.status === "INFO_REQUESTED" && (
         <p role="status" className="mx-auto mt-4 max-w-3xl rounded border border-amber-300 bg-amber-50 p-3 text-sm">
           Your partner asked for more information: {latestRequest.reason}
-        </p>
-      )}
-      {agentEdited.length > 0 && (
-        <p role="status" className="mx-auto mt-4 max-w-3xl rounded border p-3 text-sm">
-          Your partner filled in or changed: <strong>{agentEdited.join(", ")}</strong>. Check these before you submit.
         </p>
       )}
       <RequestedDocumentsChecklist
@@ -155,7 +163,13 @@ export function LeadViewPage() {
       initialFormData={initialFormData}
       programId={lead.data.programId}
       backend={wizardBackend}
-      onExit={() => router.push("/leads/")}
+      onExit={() => router.push("/applications")}
+      onSubmitted={() => setSubmitting(true)}
+    />
+    <LoadingProgressDialog
+      open={submitting}
+      title="Application submitted"
+      message="Taking you to your applications..."
     />
     </>
   );

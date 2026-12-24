@@ -1,23 +1,26 @@
 "use client";
 
-import { Suspense } from "react";
-import { AppLayout } from "@/layouts/AppLayout";
-import { PageShell } from "@/components/PageShell";
-import { BlockSkeleton } from "@/components/TableSkeleton";
-import { DocumentsPage } from "@/features/documents/pages/DocumentsPage";
+import { Suspense, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 
+// The documents list page is retired: /documents/ forwards to the document dashboard.
+// Query strings are kept so a DigiLocker return (?import=digilocker) still opens the import dialog.
 export default function DocumentsRoute() {
   return (
-    <AppLayout>
-      <Suspense
-        fallback={
-          <PageShell>
-            <BlockSkeleton label="Loading documents" />
-          </PageShell>
-        }
-      >
-        <DocumentsPage />
-      </Suspense>
-    </AppLayout>
+    <Suspense fallback={null}>
+      <RedirectToDashboard />
+    </Suspense>
   );
+}
+
+function RedirectToDashboard() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  useEffect(() => {
+    const query = searchParams.toString();
+    router.replace(`/documents/dashboard/${query ? `?${query}` : ""}`);
+  }, [router, searchParams]);
+
+  return null;
 }

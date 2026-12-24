@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, CircleAlert, Files, Share2, User, type LucideIcon } from "lucide-react";
-import { BrandWordmark, Logo } from "@/components/Logo";
+import { BrandMark, Logo } from "@/components/Logo";
 import { useSupport } from "@/features/tenant-ui/use-support";
 import { cn } from "@/lib/utils";
 import { lendingSiteHome } from "@/lib/portal-urls";
@@ -56,7 +56,7 @@ export function AuthScreen({
       <div className="flex min-h-screen items-center justify-center bg-background px-[18px] py-10 text-foreground">
         <main className="auth-card w-full max-w-[420px] rounded-[10px] border border-border bg-card p-7 shadow-2 sm:p-10">
           <a href={lendingSiteHome()} aria-label="Loantris home" className="inline-block">
-            <BrandWordmark className="text-[26px] text-muted-foreground" />
+            <BrandMark />
           </a>
           <div className="mt-8 flex flex-col gap-5">{children}</div>
         </main>
@@ -71,7 +71,7 @@ export function AuthScreen({
         className="hidden flex-col justify-between gap-8 bg-muted px-10 py-12 text-muted-foreground lg:flex xl:px-16"
       >
         <div>
-          <BrandWordmark className="text-[26px]" />
+          <BrandMark />
           <h2 className="font-display mt-12 max-w-[18ch] text-[35px] font-extrabold leading-[41px] tracking-[-0.035em] text-foreground">
             {asideTitle}
           </h2>

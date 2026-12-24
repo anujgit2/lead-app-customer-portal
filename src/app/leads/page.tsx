@@ -1,12 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { AppLayout } from "@/layouts/AppLayout";
-import { LeadsListPage } from "@/features/leads/LeadsListPage";
-
+// The lead list is gone: leads are shown on the applications dashboard.
 export default function LeadsPage() {
-  return (
-    <AppLayout>
-      <LeadsListPage />
-    </AppLayout>
-  );
+  redirect("/applications");
 }

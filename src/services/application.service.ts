@@ -1,6 +1,7 @@
 import { isAxiosError } from "axios";
 import { apiClient } from "@/lib/axios";
 import { parseApiError } from "@/lib/api-error";
+import { customerStartConflict } from "@/services/customer-start";
 import { sleep } from "@/lib/utils";
 import { isDemoEnabled } from "@/lib/demo";
 import type {
@@ -25,6 +26,7 @@ import { getTypes } from "@/features/documents/api/documentsApi";
 import { newIdempotencyKey, validateUploadFile } from "@/features/documents/utils/upload";
 import { normalizeAddressValue } from "@/utils/address-field";
 import { normalizeGroupValue } from "@/utils/group-field";
+import { findCompanyName } from "@/utils/form-data-lookup";
 import {
   assignDeep,
   fieldPayloadSegments,
@@ -37,6 +39,7 @@ import {
 } from "@/utils/field-transform";
 import { normalizeApplicationFormData } from "@/utils/prefill-mapper";
 import { consentValueForForm, shouldPersistConsent, toClientConsentValue } from "@/utils/consent";
+import type { PortalDocument } from "@/features/documents/types";
 
 function toCamelCase(value: string): string {
   return value.toLowerCase().replace(/[_-]+([a-z0-9])/g, (_, c: string) => c.toUpperCase());
@@ -612,12 +615,15 @@ function mapApplication(app: BackendApplication, loanType?: string): LoanApplica
     app.program?.code;
 
   const programName = resolveLoanType(app, loanType);
+  // The business name is the company on the application's forms. A converted application keeps it in its properties.
+  const companyName = findCompanyName(formData) ?? findCompanyName(app.properties) ?? undefined;
   return {
     id: app.id,
     version: typeof app.version === "number" ? app.version : undefined,
     applicationNumber: app.applicationNumber,
     loanType: programName,
     programName,
+    companyName,
     loanAmount: readLoanAmount(formData, app.properties),
     status: mapStatus(app.status),
     createdAt: app.createdAt,
@@ -673,19 +679,6 @@ function shouldUseMockFallback(error: unknown): boolean {
   return !apiError.status || apiError.status >= 500 || apiError.status === 0;
 }
 
-/**
- * Thrown when the customer tries to apply directly for a program while an invited lead for it is still open.
- * The customer finishes that lead first, so the caller sends them to it.
- */
-export class OpenLeadExistsError extends Error {
-  readonly leadId: string;
-
-  constructor(leadId: string) {
-    super("Finish your open application request for this program first.");
-    this.name = "OpenLeadExistsError";
-    this.leadId = leadId;
-  }
-}
 
 /** Links a dashboard document version to a requested item on the application. */
 async function attachRequestedDocument(
@@ -709,6 +702,43 @@ async function attachRequestedDocument(
 async function requestedDocumentType(code: string): Promise<{ category: string; code: string }> {
   const match = (await getTypes()).find((type) => type.code === code);
   return match ? { category: match.category, code: match.code } : { category: "OTHER", code: "SUPPORTING_DOCUMENT" };
+}
+
+/**
+ * Links a dashboard document version to one of the application's draft document slots. The server keeps the
+ * reference only; no file is copied.
+ */
+async function attachDraftVersion(
+  applicationId: string,
+  documentType: string,
+  documentId: string,
+  versionNo: number,
+): Promise<Omit<StoredFileReference, "type">> {
+  let data: {
+    id: string;
+    fileName: string;
+    contentType: string;
+    sizeBytes: number;
+    uploadedAt: string;
+    meta?: { ownerId?: string };
+  };
+  try {
+    ({ data } = await apiClient.post(`/api/applications/${encodeURIComponent(applicationId)}/documents/attach`, {
+      documentType,
+      documentId,
+      versionNo,
+    }));
+  } catch (error) {
+    throw parseApiError(error);
+  }
+  return {
+    id: data.id,
+    fileName: data.fileName,
+    contentType: data.contentType,
+    status: "AVAILABLE",
+    uploadedAt: data.uploadedAt,
+    meta: { folderId: null, sizeBytes: data.sizeBytes, checksum: "", ownerId: data.meta?.ownerId ?? "" },
+  };
 }
 
 export const applicationService = {
@@ -783,6 +813,55 @@ export const applicationService = {
       throw parseApiError(error);
     }
     await attachRequestedDocument(applicationId, item, stored.documentId, stored.versionNo, expectedVersion);
+  },
+
+  /**
+   * Attaches a document already on the customer's dashboard to one of the draft's document slots. Nothing is uploaded
+   * again: the draft keeps a link to the dashboard file.
+   */
+  async attachDraftDocument(
+    applicationId: string,
+    documentType: string,
+    document: PortalDocument,
+  ): Promise<Omit<StoredFileReference, "type">> {
+    return attachDraftVersion(applicationId, documentType, document.id, document.latestVersion);
+  },
+
+  /**
+   * Stores a file on the customer's documents dashboard, then links that version to one of the draft's document slots.
+   * The draft keeps only the reference; the file itself lives on the dashboard.
+   */
+  async uploadDraftDocument(
+    applicationId: string,
+    documentType: string,
+    file: File,
+    signal?: AbortSignal,
+  ): Promise<Omit<StoredFileReference, "type">> {
+    const problem = validateUploadFile(file);
+    if (problem) throw new Error(problem);
+    const type = await requestedDocumentType(documentType);
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("category", type.category);
+    formData.append("subcategory", type.code);
+    let stored: { documentId: string; versionNo: number };
+    try {
+      const { data } = await apiClient.post<{ documentId: string; versionNo: number }>("/api/documents", formData, {
+        headers: { "Idempotency-Key": newIdempotencyKey() },
+        timeout: 120_000,
+        signal,
+        transformRequest: [
+          (body: FormData, headers) => {
+            if (headers && typeof headers.delete === "function") headers.delete("Content-Type");
+            return body;
+          },
+        ],
+      });
+      stored = data;
+    } catch (error) {
+      throw parseApiError(error);
+    }
+    return attachDraftVersion(applicationId, documentType, stored.documentId, stored.versionNo);
   },
 
   /** Attaches a version already on the customer's dashboard to a requested item. No file is uploaded again. */
@@ -886,17 +965,25 @@ export const applicationService = {
     }
   },
 
+  /**
+   * Creates the customer's application for a loan. If one is already ongoing, this throws an
+   * OngoingApplicationError, and the caller asks whether to continue it. Passing createNew starts a new one.
+   * The ongoing-application limit can throw an ApplicationLimitError.
+   */
   async createApplication(
     programCodeOrId?: string,
-    profile?: { customerProfileId?: string }
+    profile?: { customerProfileId?: string; createNew?: boolean }
   ): Promise<LoanApplication> {
     try {
       const program = await programService.resolveProgram(programCodeOrId);
       const customerProfileId = profile?.customerProfileId?.trim();
+      const params: Record<string, string> = {};
+      if (customerProfileId) params.customerProfileId = customerProfileId;
+      if (profile?.createNew) params.createNew = "true";
       const { data } = await apiClient.post<BackendApplication>(
         `/api/applications/${encodeURIComponent(program.id)}`,
         undefined,
-        customerProfileId ? { params: { customerProfileId } } : undefined
+        Object.keys(params).length > 0 ? { params } : undefined
       );
       const mapped = mapApplication(data, program.displayName || program.name);
       return {
@@ -905,12 +992,8 @@ export const applicationService = {
         programCode: mapped.programCode || program.programCode,
       };
     } catch (error) {
-      // The customer was invited through a lead for this program and must finish that lead first.
-      const response = (error as { response?: { status?: number; data?: { code?: string; leadId?: string } } })
-        .response;
-      if (response?.status === 409 && response.data?.code === "OPEN_LEAD_EXISTS" && response.data.leadId) {
-        throw new OpenLeadExistsError(response.data.leadId);
-      }
+      const conflict = customerStartConflict(error);
+      if (conflict) throw conflict;
       throw parseApiError(error);
     }
   },

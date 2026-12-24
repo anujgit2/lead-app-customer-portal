@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { parseApiError } from "@/lib/api-error";
 import { cn, formatFileSize } from "@/lib/utils";
-import { deleteDocument, downloadDocumentFile, fileErrorMessage } from "../api/documentsApi";
+import { DocumentInUseError, deleteDocument, downloadDocumentFile, fileErrorMessage } from "../api/documentsApi";
 import type { PortalDocument } from "../types";
 import { DOCUMENT_DIALOG_CLASS } from "../utils/constants";
 import { formatDisplayDate, safeFileName } from "../utils/format";
@@ -65,11 +65,15 @@ function uniqueEntryName(name: string, used: Set<string>): string {
   }
 }
 
+type InUseDocument = { document: PortalDocument; references: string[] };
+type PendingDelete = { removed: string[]; failed: number; inUse: InUseDocument[] };
+
 export function SelectionPanel({ documents, onClear, onDeleted, mode = "selection" }: SelectionPanelProps) {
   const single = mode === "single";
   const queryClient = useQueryClient();
   const [shareOpen, setShareOpen] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
   const [busy, setBusy] = useState<BusyState>(null);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
@@ -146,21 +150,67 @@ export function SelectionPanel({ documents, onClear, onDeleted, mode = "selectio
     }
   }
 
+  /** Deletes each document. Documents still used elsewhere are reported back rather than deleted. */
+  async function runDelete(targets: PortalDocument[], force: boolean) {
+    const results = await Promise.allSettled(targets.map((document) => deleteDocument(document.id, { force })));
+    const removed: string[] = [];
+    const inUse: InUseDocument[] = [];
+    let failed = 0;
+    results.forEach((result, index) => {
+      const document = targets[index];
+      if (result.status === "fulfilled") removed.push(document.id);
+      else if (result.reason instanceof DocumentInUseError) inUse.push({ document, references: result.reason.references });
+      else failed += 1;
+    });
+    return { removed, inUse, failed };
+  }
+
+  function reportDelete(removedCount: number, keptCount: number, failedCount: number) {
+    if (failedCount === 0 && keptCount === 0) {
+      setMessage({ tone: "ok", text: `Deleted ${removedCount} ${removedCount === 1 ? "file" : "files"}.` });
+      return;
+    }
+    const parts = [`Deleted ${removedCount} of ${total}.`];
+    if (keptCount > 0) parts.push(`${keptCount} kept because ${keptCount === 1 ? "it is" : "they are"} used elsewhere.`);
+    if (failedCount > 0) parts.push(`${failedCount} could not be deleted. Try again.`);
+    setMessage({ tone: "error", text: parts.join(" ") });
+  }
+
   async function deleteAll() {
     setConfirmDeleteOpen(false);
     setMessage(null);
     setBusy({ action: "delete", done: 0, total });
-    const results = await Promise.allSettled(documents.map((document) => deleteDocument(document.id)));
-    const removed = documents.filter((_, index) => results[index].status === "fulfilled").map((document) => document.id);
-    const failed = total - removed.length;
+    const first = await runDelete(documents, false);
     await queryClient.invalidateQueries({ queryKey: ["documents"] });
     setBusy(null);
-    if (removed.length > 0) onDeleted(removed);
-    if (failed === 0) {
-      setMessage({ tone: "ok", text: `Deleted ${removed.length} ${removed.length === 1 ? "file" : "files"}.` });
-    } else {
-      setMessage({ tone: "error", text: `Deleted ${removed.length} of ${total}. ${failed} could not be deleted. Try again.` });
+    if (first.removed.length > 0) onDeleted(first.removed);
+    if (first.inUse.length > 0) {
+      // Ask before removing the uses. The other files are already gone.
+      setPendingDelete({ removed: first.removed, failed: first.failed, inUse: first.inUse });
+      return;
     }
+    reportDelete(first.removed.length, 0, first.failed);
+  }
+
+  /** The customer confirmed: remove the uses and delete the documents still in use. */
+  async function confirmForceDelete() {
+    if (!pendingDelete) return;
+    const { removed: earlier, failed: earlierFailed, inUse } = pendingDelete;
+    setPendingDelete(null);
+    setMessage(null);
+    setBusy({ action: "delete", done: 0, total: inUse.length });
+    const forced = await runDelete(inUse.map((item) => item.document), true);
+    await queryClient.invalidateQueries({ queryKey: ["documents"] });
+    setBusy(null);
+    if (forced.removed.length > 0) onDeleted(forced.removed);
+    reportDelete(earlier.length + forced.removed.length, 0, earlierFailed + forced.failed);
+  }
+
+  function keepInUse() {
+    if (!pendingDelete) return;
+    const { removed, failed, inUse } = pendingDelete;
+    setPendingDelete(null);
+    reportDelete(removed.length, inUse.length, failed);
   }
 
   const disabled = busy !== null;
@@ -257,6 +307,40 @@ export function SelectionPanel({ documents, onClear, onDeleted, mode = "selectio
           tag: document.label || undefined,
         }))}
       />
+
+      <Dialog open={pendingDelete !== null} onOpenChange={(next) => !next && keepInUse()}>
+        <DialogContent className={DOCUMENT_DIALOG_CLASS}>
+          <DialogHeader>
+            <DialogTitle className="tracking-tight text-foreground">
+              {pendingDelete?.inUse.length === 1 ? "This file is used elsewhere" : "Some files are used elsewhere"}
+            </DialogTitle>
+            <DialogDescription className="text-sm font-normal text-muted-foreground">
+              Deleting removes these files from the leads, applications and shared links that use them. Those items
+              will no longer be able to show or download the file.
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="max-h-48 space-y-2 overflow-y-auto text-[13px] text-foreground">
+            {pendingDelete?.inUse.map((item) => (
+              <li key={item.document.id}>
+                <p className="truncate font-medium">{displayName(item.document)}</p>
+                <ul className="ml-4 list-disc text-muted-foreground">
+                  {item.references.map((reference) => (
+                    <li key={reference}>{reference}</li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={keepInUse}>
+              Keep files
+            </Button>
+            <Button type="button" variant="destructive" size="sm" onClick={() => void confirmForceDelete()}>
+              Delete anyway
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={confirmDeleteOpen} onOpenChange={(next) => !busy && setConfirmDeleteOpen(next)}>
         <DialogContent className={DOCUMENT_DIALOG_CLASS}>

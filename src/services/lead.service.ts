@@ -1,10 +1,12 @@
 import { apiClient } from "@/lib/axios";
 import { parseApiError } from "@/lib/api-error";
+import { customerStartConflict } from "@/services/customer-start";
 import { validateUploadFile } from "@/features/documents/utils/upload";
 import { formDataToApplicationProperties } from "@/services/application.service";
 import { triggerDownload } from "@/services/file-storage.service";
 import type { WizardBackend } from "@/features/loan-application/FormWizard";
 import type { ApplicationProperty, DocumentItem, DraftApplication, FormTemplate, StoredFileReference } from "@/types";
+import type { PortalDocument } from "@/features/documents/types";
 
 /** Lead as shown to a customer. Partner-only fields are never returned by this API. */
 export interface LeadSummary {
@@ -39,6 +41,13 @@ export interface RequestedDocument {
   roundNo: number;
 }
 
+/** The agent contact the partner entered when creating the lead. */
+export interface LeadAgent {
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+}
+
 export interface LeadDetail {
   id: string;
   /** Public 8-character lead account ID. */
@@ -57,11 +66,16 @@ export interface LeadDetail {
   submittedAt?: string | null;
   /** When the current round was last changed. */
   updatedAt?: string | null;
+  /** The agent contact on the lead, shown to the customer when the partner changed the application. */
+  agent?: LeadAgent | null;
 }
 
 export interface InvitePreview {
   invitedEmail: string | null;
   invitedPhone: string | null;
+  /** The contact name the agent entered on the lead. Used to pre-fill the registration form. */
+  contactFirstName?: string | null;
+  contactLastName?: string | null;
   status: string;
   expiresAt: string;
   programId: string;
@@ -127,6 +141,24 @@ export const leadService = {
     return data;
   },
 
+  /**
+   * Starts the customer's application for a business loan. If one is already ongoing this throws an
+   * OngoingApplicationError, and the caller asks whether to continue it. Pass createNew to start a new one.
+   */
+  async startForProgram(programId: string, options: { createNew?: boolean } = {}): Promise<string> {
+    const createNew = options.createNew ? "&createNew=true" : "";
+    try {
+      const { data } = await apiClient.post<{ leadId: string }>(
+        `/api/customer/leads/start?programId=${encodeURIComponent(programId)}${createNew}`
+      );
+      return data.leadId;
+    } catch (error) {
+      const conflict = customerStartConflict(error);
+      if (conflict) throw conflict;
+      throw error;
+    }
+  },
+
   async saveProperties(leadId: string, properties: ApplicationProperty[]): Promise<void> {
     await apiClient.put(`/api/customer/leads/${encodeURIComponent(leadId)}/properties`, properties);
   },
@@ -171,6 +203,45 @@ export const leadService = {
     );
     const entry = stored[stored.length - 1];
     if (!entry) throw new Error("The file was not saved. Please try again.");
+    return {
+      id: entry.id,
+      fileName: entry.fileName,
+      contentType: entry.contentType,
+      status: "AVAILABLE",
+      uploadedAt: entry.uploadedAt,
+      meta: {
+        folderId: entry.meta.folderId,
+        sizeBytes: entry.meta.sizeBytes,
+        checksum: entry.meta.checksum,
+        ownerId: entry.meta.ownerId,
+      },
+    };
+  },
+
+  /**
+   * Attaches a document already on the customer's dashboard to one of the draft's document slots. Nothing is
+   * uploaded again: the draft keeps a link to the dashboard file.
+   */
+  async attachDocument(
+    leadId: string,
+    documentType: string,
+    document: PortalDocument,
+  ): Promise<Omit<StoredFileReference, "type">> {
+    let lead: LeadDetail;
+    try {
+      const { data } = await apiClient.post<LeadDetail>(
+        `/api/customer/leads/${encodeURIComponent(leadId)}/documents/attach`,
+        { documentType, documentId: document.id, versionNo: document.latestVersion },
+      );
+      lead = data;
+    } catch (error) {
+      throw parseApiError(error);
+    }
+    const stored = storedDocumentEntries(lead).filter(
+      (entry) => entry.type === documentType && entry.fileName === document.fileName,
+    );
+    const entry = stored[stored.length - 1];
+    if (!entry) throw new Error("The document was not attached. Please try again.");
     return {
       id: entry.id,
       fileName: entry.fileName,
@@ -342,6 +413,7 @@ export function leadWizardBackend(leadId: string, templates: FormTemplate[]): Wi
     documentStorage: {
       upload: (file, documentType, signal) => leadService.uploadDocument(leadId, documentType, file, signal),
       remove: (fileId) => leadService.removeDocument(leadId, fileId),
+      attach: (document, documentType) => leadService.attachDocument(leadId, documentType, document),
     },
     async saveDraft(draft: DraftApplication, stepTemplates: FormTemplate[]) {
       const properties = withoutDocuments(formDataToApplicationProperties(draft.formData, stepTemplates));
@@ -359,6 +431,18 @@ export function leadWizardBackend(leadId: string, templates: FormTemplate[]): Wi
       return draft;
     },
   };
+}
+
+/** Business loan lead open in this tab. Cleared on submit so the next "Get started" creates a new application. */
+export const BUSINESS_LOAN_LEAD_STORAGE_KEY = "apply-for-loan:business_loan_customer:lead-id";
+
+/** Forgets the business loan lead in this tab after it is submitted. */
+export function forgetBusinessLoanLead(): void {
+  try {
+    sessionStorage.removeItem(BUSINESS_LOAN_LEAD_STORAGE_KEY);
+  } catch {
+    // Storage can be unavailable (private mode). Nothing to clear.
+  }
 }
 
 const PENDING_INVITE_KEY = "pendingLeadInvite";

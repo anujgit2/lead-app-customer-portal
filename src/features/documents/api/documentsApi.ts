@@ -99,8 +99,33 @@ export async function unlinkDocumentProfile(documentId: string, profileId: strin
   );
 }
 
-export async function deleteDocument(documentId: string): Promise<void> {
-  await apiClient.delete(`/api/documents/${encodeURIComponent(documentId)}`);
+/** The document is still used by a lead, an application or a share. `references` lists each use. */
+export class DocumentInUseError extends Error {
+  readonly references: string[];
+
+  constructor(references: string[]) {
+    super("This document is used by other items.");
+    this.name = "DocumentInUseError";
+    this.references = references;
+  }
+}
+
+/**
+ * Deletes a document. Without `force` the server refuses a document that is still used, and this throws
+ * DocumentInUseError. With `force`, the uses are removed and the delete goes ahead.
+ */
+export async function deleteDocument(documentId: string, options: { force?: boolean } = {}): Promise<void> {
+  try {
+    await apiClient.delete(`/api/documents/${encodeURIComponent(documentId)}`, {
+      params: options.force ? { force: true } : undefined,
+    });
+  } catch (error) {
+    if (isAxiosError(error) && error.response?.status === 409 && error.response.data?.code === "DOCUMENT_IN_USE") {
+      const references = Array.isArray(error.response.data.references) ? error.response.data.references : [];
+      throw new DocumentInUseError(references.map(String));
+    }
+    throw error;
+  }
 }
 
 /** Every file upload creates a new document. */

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useRef, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { AppLayout } from "@/layouts/AppLayout";
@@ -15,7 +15,9 @@ import {
   type ProfileSelection,
 } from "@/features/loan-application/profile-options";
 import { parseApiError } from "@/lib/api-error";
-import { applicationService, OpenLeadExistsError } from "@/services/application.service";
+import { applicationService } from "@/services/application.service";
+import { OngoingApplicationError } from "@/services/customer-start";
+import { OngoingApplicationDialog } from "@/features/loan-application/OngoingApplicationDialog";
 import { profileService } from "@/services/profile.service";
 import { programService, tenantProgramsQueryKey } from "@/services/program.service";
 import type { FormData } from "@/types";
@@ -118,8 +120,11 @@ function NewLoanApplicationContent() {
       ? `none:${startToken ?? "default"}`
       : legacyProfileId ?? "pending";
 
+  // Set when the customer chooses to start a new application instead of continuing an ongoing one.
+  const [startNew, setStartNew] = useState(false);
+
   const { isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["create-application", programKey, selectionKey],
+    queryKey: ["create-application", programKey, selectionKey, startNew],
     queryFn: async () => {
       if (!programKey || (!decisionInUrl && !legacyProfileId)) {
         throw { message: "Choose a profile or continue without one before starting an application.", status: 400 };
@@ -156,9 +161,10 @@ function NewLoanApplicationContent() {
       }
 
       if (!applicationId) {
-        const app = legacyProfileId
-          ? await applicationService.createApplication(programKey, { customerProfileId: legacyProfileId })
-          : await applicationService.createApplication(programKey);
+        const app = await applicationService.createApplication(programKey, {
+          customerProfileId: legacyProfileId ?? undefined,
+          createNew: startNew,
+        });
         applicationId = app.id;
         createdId.current = app.id;
         storeApplicationId(storageKey, app.id);
@@ -185,11 +191,8 @@ function NewLoanApplicationContent() {
     retry: false,
   });
 
-  // An open lead for this program must be finished first, so send the customer to it.
-  const openLead = error instanceof OpenLeadExistsError ? error : null;
-  useEffect(() => {
-    if (openLead) router.replace(`/leads/view/?id=${encodeURIComponent(openLead.leadId)}`);
-  }, [openLead, router]);
+  // An ongoing application for this loan: ask the customer whether to continue it or start a new one.
+  const ongoing = error instanceof OngoingApplicationError ? error : null;
 
   if (!programKey) {
     return (
@@ -260,10 +263,21 @@ function NewLoanApplicationContent() {
     );
   }
 
-  if (openLead) {
+  if (ongoing) {
     return (
       <PageMessage>
-        <p className="muted">Your application request for this program is still open. Taking you to it…</p>
+        <OngoingApplicationDialog
+          open
+          loanName={applicationLabel.toLowerCase()}
+          onContinue={() => {
+            const resumeQuery = new URLSearchParams({ id: ongoing.id });
+            if (programId) resumeQuery.set("programId", programId);
+            if (programCode) resumeQuery.set("programCode", programCode);
+            router.replace(`/loan-application/resume?${resumeQuery.toString()}`);
+          }}
+          onStartNew={() => setStartNew(true)}
+          onCancel={() => router.push("/dashboard")}
+        />
       </PageMessage>
     );
   }

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, FileImage, FileSpreadsheet, FileText, FolderOpen, Upload } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
@@ -14,6 +15,8 @@ import { cn, formatFileSize } from "@/lib/utils";
 import { useDocument, useDocumentHistory, useDocumentTypes, useDocuments } from "../api/queries";
 import type { DocumentDetail, PortalDocument } from "../types";
 import { UploadDialog } from "../components/UploadDialog";
+import { UPLOAD_RULE_TEXT } from "../utils/constants";
+import { ImportDialog } from "../components/ImportDialog";
 import { SelectionPanel } from "../components/SelectionPanel";
 import { ConsentSharingPanel } from "../components/ConsentSharingPanel";
 import { categoryKey, categoryLabel, formatDisplayDateTime, historyEventLabel } from "../utils/format";
@@ -23,7 +26,6 @@ import {
   countByTile,
   documentTypeOptions,
   fileKindOf,
-  firstTileWithDocuments,
   sortDocuments,
   summarizeCategory,
   tileIdFor,
@@ -111,24 +113,28 @@ function DocumentRow({
 }: {
   document: PortalDocument;
   selected: boolean;
-  /** Clicking a row toggles it: an unselected row is selected, a selected row is deselected. */
+  /** Toggles the row's selection. Only the checkbox calls it; the row itself does not select. */
   onToggle: () => void;
 }) {
   const name = displayName(document);
   return (
     <tr
-      className={cn("cursor-pointer border-t border-border transition-colors duration-150 hover:bg-muted/40", selected && "bg-primary-soft hover:bg-primary-soft")}
+      className={cn("border-t border-border transition-colors duration-150 hover:bg-muted/40", selected && "bg-primary-soft hover:bg-primary-soft")}
       aria-selected={selected}
-      onClick={onToggle}
     >
-      <td className="w-10 px-3 py-2.5" onClick={(event) => event.stopPropagation()}>
+      <td className="w-10 px-3 py-2.5">
         <Checkbox checked={selected} onCheckedChange={() => onToggle()} aria-label={`Select ${name}`} className="h-4 w-4" />
       </td>
       <td className="px-3 py-2.5">
         <div className="flex min-w-0 items-center gap-3 text-left">
           <FileIcon kind={fileKindOf(document.fileName)} />
           <span className="min-w-0">
-            <span className="block truncate text-[13px] font-semibold text-foreground">{name}</span>
+            <Link
+              href={`/documents/${encodeURIComponent(document.id)}`}
+              className="block truncate text-[13px] font-semibold text-foreground hover:underline"
+            >
+              {name}
+            </Link>
             <span className="block truncate text-[12px] text-muted-foreground">
               {document.typeName}
               {document.sizeBytes ? ` · ${formatFileSize(document.sizeBytes)}` : ""}
@@ -360,6 +366,9 @@ function TileScroller({ label, count, children }: { label: string; count: number
   );
 }
 
+/** Rows per page in the document list. */
+const DOCUMENT_PAGE_SIZE = 10;
+
 export function DocumentDashboardPage() {
   const documents = useDocuments({});
   const all = useMemo(() => documents.data ?? [], [documents.data]);
@@ -368,16 +377,33 @@ export function DocumentDashboardPage() {
   const [tileOverride, setTileOverride] = useState<string | null>(null);
   const documentTypes = useDocumentTypes();
   const tiles = useMemo(() => buildWorkspaceTiles(documentTypes.data ?? [], all), [documentTypes.data, all]);
-  const activeTile = tileOverride ?? firstTileWithDocuments(all, tiles);
+  // null means no category is picked: the list shows every document.
+  const activeTile = tileOverride;
   const [typeFilter, setTypeFilter] = useState("ALL");
+  const [page, setPage] = useState(0);
   const [sort, setSort] = useState<WorkspaceSort>("newest");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [panelTab, setPanelTab] = useState<PanelTab>("details");
   const [uploadOpen, setUploadOpen] = useState(false);
   const [view, setView] = useState<DashboardView>("documents");
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  // DigiLocker returns here with ?import=digilocker; open the import dialog once, then clear the flag from the URL.
+  const importRequested = searchParams.get("import") === "digilocker";
+  const [importOpen, setImportOpen] = useState(importRequested);
+
+  useEffect(() => {
+    if (!importRequested) return;
+    router.replace("/documents/dashboard/");
+  }, [importRequested, router]);
+
+  if (importRequested && !importOpen) setImportOpen(true);
 
   const counts = useMemo(() => countByTile(all, tiles), [all, tiles]);
-  const tileDocuments = useMemo(() => all.filter((document) => tileIdFor(document) === activeTile), [all, activeTile]);
+  const tileDocuments = useMemo(
+    () => (activeTile === null ? all : all.filter((document) => tileIdFor(document) === activeTile)),
+    [all, activeTile]
+  );
   // Sub categories are the document types of the active category. Include types already seen on documents too,
   // so a type that is only in the document list still shows.
   const typeOptions = useMemo(() => {
@@ -394,6 +420,10 @@ export function DocumentDashboardPage() {
     const filtered = typeFilter === "ALL" ? tileDocuments : tileDocuments.filter((document) => document.typeId === typeFilter);
     return sortDocuments(filtered, sort);
   }, [tileDocuments, typeFilter, sort]);
+  const pageCount = Math.max(1, Math.ceil(visible.length / DOCUMENT_PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount - 1);
+  const pageStart = currentPage * DOCUMENT_PAGE_SIZE;
+  const pageRows = visible.slice(pageStart, pageStart + DOCUMENT_PAGE_SIZE);
 
   const selectedDocs = useMemo(() => all.filter((document) => selectedIds.includes(document.id)), [all, selectedIds]);
   // The panel shows details for a single selected file, a summary for several, and the category summary for none.
@@ -405,7 +435,8 @@ export function DocumentDashboardPage() {
     setSelectedIds((current) => (current.includes(id) ? current.filter((selectedId) => selectedId !== id) : [...current, id]));
   };
   const detail = useDocument(focused?.id ?? "");
-  const tileLabel = tiles.find((tile) => tile.id === activeTile)?.label ?? "Documents";
+  const tileLabel =
+    activeTile === null ? "All documents" : tiles.find((tile) => tile.id === activeTile)?.label ?? "Documents";
   const visibleIds = new Set(visible.map((document) => document.id));
   const allVisibleSelected = visible.length > 0 && visible.every((document) => selectedIds.includes(document.id));
 
@@ -433,6 +464,7 @@ export function DocumentDashboardPage() {
         <div>
           <h1>Documents</h1>
           <p>Upload, organize, view and manage your documents in one place.</p>
+          <p className="muted" data-testid="document-upload-rule">Accepted files: {UPLOAD_RULE_TEXT}.</p>
         </div>
         <div className="inline-flex max-w-full gap-0.5 overflow-x-auto rounded-md bg-muted p-[3px]" role="group" aria-label="Dashboard view">
           {VIEW_OPTIONS.map((option) => (
@@ -454,7 +486,17 @@ export function DocumentDashboardPage() {
 
       {view === "documents" ? (
       <>
-      <TileScroller label="Document categories" count={tiles.length}>
+      <TileScroller label="Document categories" count={tiles.length + 1}>
+        <CategoryTile
+          label="All"
+          count={all.length}
+          active={activeTile === null}
+          onSelect={() => {
+            setTileOverride(null);
+            setTypeFilter("ALL");
+            setPage(0);
+          }}
+        />
         {tiles.map((tile) => (
           <CategoryTile
             key={tile.id}
@@ -464,6 +506,7 @@ export function DocumentDashboardPage() {
             onSelect={() => {
               setTileOverride(tile.id);
               setTypeFilter("ALL");
+              setPage(0);
             }}
           />
         ))}
@@ -475,9 +518,13 @@ export function DocumentDashboardPage() {
             <h2 className="mr-auto text-[15px] font-semibold text-foreground">
               {tileLabel} <span className="text-muted-foreground">({tileDocuments.length})</span>
             </h2>
+            {activeTile !== null ? (
             <Select
               value={typeFilter}
-              onValueChange={(value) => setTypeFilter(value)}
+              onValueChange={(value) => {
+                setTypeFilter(value);
+                setPage(0);
+              }}
             >
               <SelectTrigger className="h-9 w-auto min-w-[170px] rounded-[7px] border-border/60 px-3 text-[13px] hover:border-border data-[state=open]:border-border/60" aria-label="Filter by document type">
                 <SelectValue placeholder="Document type" />
@@ -491,6 +538,7 @@ export function DocumentDashboardPage() {
                 ))}
               </SelectContent>
             </Select>
+            ) : null}
             <button
               type="button"
               className="btn p"
@@ -499,7 +547,13 @@ export function DocumentDashboardPage() {
               <Upload aria-hidden="true" />
               Upload
             </button>
-            <Select value={sort} onValueChange={(value) => setSort(value as WorkspaceSort)}>
+            <Select
+              value={sort}
+              onValueChange={(value) => {
+                setSort(value as WorkspaceSort);
+                setPage(0);
+              }}
+            >
               <SelectTrigger className="h-9 w-auto min-w-[120px] rounded-[7px] border-border/60 px-3 text-[13px] hover:border-border data-[state=open]:border-border/60" aria-label="Sort documents">
                 <SelectValue />
               </SelectTrigger>
@@ -565,7 +619,7 @@ export function DocumentDashboardPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {visible.map((document) => (
+                  {pageRows.map((document) => (
                     <DocumentRow
                       key={document.id}
                       document={document}
@@ -580,6 +634,37 @@ export function DocumentDashboardPage() {
               </table>
             </div>
           )}
+
+          {visible.length > DOCUMENT_PAGE_SIZE ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-2.5">
+              <p className="text-[13px] text-muted-foreground" role="status">
+                Showing {pageStart + 1}–{pageStart + pageRows.length} of {visible.length} documents
+              </p>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  className="btn sm"
+                  aria-label="Previous page"
+                  disabled={currentPage <= 0}
+                  onClick={() => setPage(Math.max(0, currentPage - 1))}
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                <span className="min-w-14 text-center text-[13px] tabular-nums text-muted-foreground" aria-live="polite">
+                  {currentPage + 1} of {pageCount}
+                </span>
+                <button
+                  type="button"
+                  className="btn sm"
+                  aria-label="Next page"
+                  disabled={currentPage + 1 >= pageCount}
+                  onClick={() => setPage(currentPage + 1)}
+                >
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          ) : null}
         </section>
 
         <aside className="card flex min-w-0 flex-col gap-4" aria-label="Document panel">
@@ -653,8 +738,16 @@ export function DocumentDashboardPage() {
       <UploadDialog
         open={uploadOpen}
         onOpenChange={setUploadOpen}
-        initialCategory={activeTile}
+        initialCategory={activeTile ?? undefined}
         initialTypeId={typeFilter !== "ALL" ? typeFilter : undefined}
+      />
+      <ImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        onUploadInstead={() => {
+          setImportOpen(false);
+          setUploadOpen(true);
+        }}
       />
     </PageShell>
   );

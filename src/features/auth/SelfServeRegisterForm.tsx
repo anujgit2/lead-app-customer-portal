@@ -21,35 +21,53 @@ import {
 } from "@/features/auth/AuthScreen";
 import { DEFAULT_TENANT_UI } from "@/features/tenant-ui/default-ui-config";
 import { checkFields, FieldStack, inputFields } from "@/features/tenant-ui/FieldStack";
+import { sortFieldsByOrder } from "@/features/tenant-ui/parse-ui-config";
 import { AUTH_FORM_ROUTES } from "@/features/tenant-ui/form-routes";
 import { useTenantUi } from "@/features/tenant-ui/TenantUiProvider";
 import type { UiFormField } from "@/features/tenant-ui/types";
 
-const signupSchema = z.object({
-  fullName: z
-    .string()
-    .trim()
-    .min(2, "Enter your full name.")
-    .refine((value) => value.split(/\s+/).length >= 2, "Enter your first and last name."),
-  email: z.string().trim().email("Enter a valid email address, like name@example.com."),
-  mobile: z
-    .string()
-    .trim()
-    .refine(
-      (value) => /^[6-9]\d{9}$/.test(value.replace(/[\s-]/g, "")),
-      "Enter a 10-digit Indian mobile number."
-    ),
-  password: z
-    .string()
-    .min(8, "Use at least 8 characters.")
-    .regex(/[A-Z]/, "Include one uppercase letter.")
-    .regex(/[0-9]/, "Include one number.")
-    .regex(/[^A-Za-z0-9]/, "Include one special character."),
-  captcha: z.boolean().refine((value) => value, "Confirm that you are not a robot."),
-  acceptTerms: z.boolean().refine((value) => value, "Accept the terms to continue."),
-});
+/**
+ * `splitNames` is true when the tenant config asks for first and last name fields, and false for one full name field.
+ * Only the fields the config shows are checked.
+ */
+function buildSignupSchema(splitNames: boolean) {
+  return z
+    .object({
+      fullName: z.string().trim(),
+      firstName: z.string().trim(),
+      lastName: z.string().trim(),
+      email: z.string().trim().email("Enter a valid email address, like name@example.com."),
+      mobile: z
+        .string()
+        .trim()
+        .refine(
+          (value) => /^[6-9]\d{9}$/.test(value.replace(/[\s-]/g, "")),
+          "Enter a 10-digit Indian mobile number."
+        ),
+      password: z
+        .string()
+        .min(8, "Use at least 8 characters.")
+        .regex(/[A-Z]/, "Include one uppercase letter.")
+        .regex(/[0-9]/, "Include one number.")
+        .regex(/[^A-Za-z0-9]/, "Include one special character."),
+      captcha: z.boolean().refine((value) => value, "Confirm that you are not a robot."),
+      acceptTerms: z.boolean().refine((value) => value, "Accept the terms to continue."),
+    })
+    .superRefine((data, ctx) => {
+      if (splitNames) {
+        if (!data.firstName) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["firstName"], message: "Enter your first name." });
+        if (!data.lastName) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["lastName"], message: "Enter your last name." });
+        return;
+      }
+      if (data.fullName.length < 2) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["fullName"], message: "Enter your full name." });
+      } else if (data.fullName.split(/\s+/).length < 2) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["fullName"], message: "Enter your first and last name." });
+      }
+    });
+}
 
-type SignupFormData = z.infer<typeof signupSchema>;
+type SignupFormData = z.infer<ReturnType<typeof buildSignupSchema>>;
 
 interface SelfServeRegisterFormProps {
   onSuccess: (result: {
@@ -60,7 +78,7 @@ interface SelfServeRegisterFormProps {
     accessToken: string | null;
   }) => void;
   /** Set for user-to-user invitations. The email is fixed to the invited address. */
-  invitation?: { token: string; email: string };
+  invitation?: { token: string; email: string; fullName?: string; mobile?: string };
 }
 
 function splitName(fullName: string) {
@@ -75,6 +93,9 @@ export function SelfServeRegisterForm({ onSuccess, invitation }: SelfServeRegist
   const { config } = useTenantUi();
   const formCopy = config.forms.signup;
   const [showPassword, setShowPassword] = useState(false);
+  const splitNames = formCopy.fields.some((field) => field.key === "firstName") &&
+    formCopy.fields.some((field) => field.key === "lastName");
+  const invitedName = splitName(invitation?.fullName ?? "");
 
   const {
     register,
@@ -83,13 +104,15 @@ export function SelfServeRegisterForm({ onSuccess, invitation }: SelfServeRegist
     setValue,
     formState: { errors, isSubmitting },
   } = useForm<SignupFormData>({
-    resolver: zodResolver(signupSchema),
+    resolver: zodResolver(buildSignupSchema(splitNames)),
     defaultValues: {
       captcha: false,
       acceptTerms: false,
-      fullName: "",
+      fullName: invitation?.fullName ?? "",
+      firstName: invitedName.firstName,
+      lastName: invitedName.lastName,
       email: invitation?.email ?? "",
-      mobile: "",
+      mobile: invitation?.mobile ?? "",
       password: "",
     },
   });
@@ -99,7 +122,7 @@ export function SelfServeRegisterForm({ onSuccess, invitation }: SelfServeRegist
   const captcha = watch("captcha");
   const strength = passwordMeter(password);
   // Email and mobile each take a full row on the signup form, even when the tenant config marks them half width.
-  const inputs = inputFields(formCopy.fields).map((field) =>
+  const inputs = sortFieldsByOrder(inputFields(formCopy.fields)).map((field) =>
     field.key === "email" || field.key === "phone" ? { ...field, width: "full" as const } : field
   );
   const terms = checkFields(formCopy.fields).find((field) => field.key === "acceptTerms");
@@ -126,6 +149,32 @@ export function SelfServeRegisterForm({ onSuccess, invitation }: SelfServeRegist
             {...register("fullName")}
           />
           <FieldError>{errors.fullName?.message}</FieldError>
+        </div>
+      );
+    }
+
+    if (field.key === "firstName" || field.key === "lastName") {
+      const isFirst = field.key === "firstName";
+      const id = isFirst ? "su-first" : "su-last";
+      const error = isFirst ? errors.firstName : errors.lastName;
+      return (
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <Label htmlFor={id}>
+            {field.label}
+            {field.required && <span className="ml-0.5 text-danger" aria-hidden>*</span>}
+          </Label>
+          <Input
+            id={id}
+            type="text"
+            autoComplete={isFirst ? "given-name" : "family-name"}
+            placeholder={field.placeholder}
+            required={field.required}
+            error={!!error}
+            className="h-11 bg-background"
+            startAdornment={<User className="h-4 w-4" />}
+            {...register(field.key)}
+          />
+          <FieldError>{error?.message}</FieldError>
         </div>
       );
     }
@@ -237,7 +286,9 @@ export function SelfServeRegisterForm({ onSuccess, invitation }: SelfServeRegist
   };
 
   const onSubmit = async (data: SignupFormData) => {
-    const name = splitName(data.fullName);
+    const name = splitNames
+      ? { firstName: data.firstName.trim(), lastName: data.lastName.trim() }
+      : splitName(data.fullName);
     const digits = data.mobile.replace(/[\s-]/g, "");
     const registerData: RegisterApiRequest = {
       email: data.email.trim(),

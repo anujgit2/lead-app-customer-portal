@@ -27,6 +27,20 @@ interface RegisterEntryInput {
 }
 
 /**
+ * The 10-digit Indian mobile the signup form expects, from a stored number such as "+91 98765 43210" or
+ * "919876543210". Returns the input trimmed when it cannot be reduced to 10 digits, so the form's own
+ * validation still reports it. Returns "" when there is no number.
+ */
+export function toIndianMobileDigits(raw: string | null | undefined): string {
+  if (!raw) return "";
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length === 10) return digits;
+  if (digits.length === 12 && digits.startsWith("91")) return digits.slice(2);
+  if (digits.length === 11 && digits.startsWith("0")) return digits.slice(1);
+  return raw.trim();
+}
+
+/**
  * Decides what the register page shows. The server enforces the policy either way;
  * this only keeps the UI in step with it.
  */

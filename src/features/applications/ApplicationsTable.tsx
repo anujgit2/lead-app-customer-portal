@@ -1,9 +1,12 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   ChevronLeft,
   ChevronRight,
   FileText,
@@ -11,16 +14,8 @@ import {
   Search,
 } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
-import { SortableTableHead, type SortDirection } from "@/components/SortableTableHead";
+import type { SortDirection } from "@/components/SortableTableHead";
 import { TableSkeletonRows } from "@/components/TableSkeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -110,7 +105,79 @@ function listCount(total: number, page: number, size: number, visible: number): 
   return `Showing ${start}–${start + visible - 1} of ${total} applications`;
 }
 
-const SortHeader = SortableTableHead<SortKey>;
+// Table markup matches the documents table: a plain table in a scroll area, a muted header band,
+// 13px cells and rows divided by a border line with a light hover.
+function Table({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <div className="scroll overflow-x-auto">
+      <table className={cn("w-full min-w-[560px] text-left", className)}>{children}</table>
+    </div>
+  );
+}
+
+function TableHeader({ children }: { children: ReactNode }) {
+  return <thead className="bg-muted/50 text-[12px] font-semibold text-muted-foreground">{children}</thead>;
+}
+
+function TableBody({ children }: { children: ReactNode }) {
+  return <tbody>{children}</tbody>;
+}
+
+function TableRow({ className, ...props }: ComponentProps<"tr">) {
+  return (
+    <tr
+      className={cn("border-t border-border transition-colors duration-150 hover:bg-muted/40", className)}
+      {...props}
+    />
+  );
+}
+
+function TableHead({ className, ...props }: ComponentProps<"th">) {
+  return <th className={cn("px-3 py-2 text-left font-semibold", className)} {...props} />;
+}
+
+function TableCell({ className, ...props }: ComponentProps<"td">) {
+  return <td className={cn("px-3 py-2.5 text-[13px] text-foreground", className)} {...props} />;
+}
+
+function SortHeader({
+  label,
+  column,
+  sort,
+  dir,
+  onSort,
+  align,
+  className,
+}: {
+  label: string;
+  column: SortKey;
+  sort: SortKey;
+  dir: SortDir;
+  onSort: (column: SortKey) => void;
+  align?: "right";
+  className?: string;
+}) {
+  const active = sort === column;
+  const Icon = !active ? ArrowUpDown : dir === "asc" ? ArrowUp : ArrowDown;
+  return (
+    <TableHead
+      aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}
+      className={cn(active && "text-foreground", align === "right" && "text-right", className)}
+    >
+      <button
+        type="button"
+        className={cn(
+          "inline-flex cursor-pointer items-center gap-1 rounded-sm font-semibold transition-colors duration-150 hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+          align === "right" && "ml-auto"
+        )}
+        onClick={() => onSort(column)}
+      >
+        {label}
+        <Icon className="h-3.5 w-3.5" aria-hidden />
+      </button>
+    </TableHead>
+  );
+}
 
 interface ApplicationsTableProps {
   applications?: LoanApplication[];
@@ -259,11 +326,12 @@ export function ApplicationsTable({
 
   const grid = (
     <>
-      <Table className="[&_td]:h-[52px] [&_td]:px-3 [&_th]:h-[38px] [&_th]:px-3">
+      <Table>
         <caption className="sr-only">Loan applications</caption>
         <TableHeader>
-          <TableRow className="hover:bg-transparent">
+          <TableRow className="border-t-0 hover:bg-transparent">
             <SortHeader label="Application" column="application" sort={sort} dir={dir} onSort={changeSort} />
+            <TableHead className="hidden min-[1100px]:table-cell">Company</TableHead>
             <SortHeader
               label="Program"
               column="program"
@@ -274,14 +342,8 @@ export function ApplicationsTable({
             />
             <SortHeader label="Amount" column="amount" sort={sort} dir={dir} onSort={changeSort} align="right" />
             <TableHead>Status</TableHead>
-            <SortHeader
-              label="Updated"
-              column="updated"
-              sort={sort}
-              dir={dir}
-              onSort={changeSort}
-              className="hidden sm:table-cell"
-            />
+            <TableHead className="hidden whitespace-nowrap sm:table-cell">Submitted</TableHead>
+            <TableHead className="hidden min-[1100px]:table-cell">Agent</TableHead>
             <TableHead className="w-10 pr-3 text-right">
               <span className="sr-only">Open</span>
             </TableHead>
@@ -289,10 +351,10 @@ export function ApplicationsTable({
         </TableHeader>
         <TableBody>
           {loading ? (
-            <TableSkeletonRows label="Loading applications" columns={6} />
+            <TableSkeletonRows label="Loading applications" columns={8} />
           ) : pageItems.length === 0 ? (
             <TableRow className="hover:bg-transparent">
-              <TableCell colSpan={6} className="h-auto !p-0">
+              <TableCell colSpan={8} className="h-auto !p-0">
                 {emptyState && !filtered ? (
                   emptyState
                 ) : (
@@ -348,15 +410,13 @@ export function ApplicationsTable({
                         >
                           {title}
                         </Link>
-                        <span className="mt-px block truncate font-mono text-xs leading-4 text-muted-foreground">
-                          {app.id}
-                        </span>
                         <span className="mt-0.5 block truncate text-xs text-muted-foreground min-[901px]:hidden">
                           {programLabel(app)}
                         </span>
                       </div>
                     </div>
                   </TableCell>
+                  <TableCell className="hidden min-[1100px]:table-cell">{app.companyName || "—"}</TableCell>
                   <TableCell className="hidden min-[901px]:table-cell">{programLabel(app)}</TableCell>
                   <TableCell className="text-right font-semibold tabular-nums">
                     {formatCurrency(app.loanAmount || 0)}
@@ -365,8 +425,9 @@ export function ApplicationsTable({
                     <ApplicationStatusBadge status={app.status} size="sm" />
                   </TableCell>
                   <TableCell className="hidden whitespace-nowrap text-muted-foreground tabular-nums sm:table-cell">
-                    {displayDate(app.updatedAt)}
+                    {app.submittedAt ? displayDate(app.submittedAt) : "—"}
                   </TableCell>
+                  <TableCell className="hidden text-muted-foreground min-[1100px]:table-cell">{app.agentName || "—"}</TableCell>
                   <TableCell className="w-10 pr-3 text-right text-muted-foreground">
                     <ChevronRight className="ml-auto h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-primary" />
                   </TableCell>
@@ -377,7 +438,7 @@ export function ApplicationsTable({
         </TableBody>
       </Table>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-2.5">
         <p className="text-[13px] text-muted-foreground" role="status">
           {loading ? "Loading applications" : listCount(sorted.length, pageIndex, size, pageItems.length)}
         </p>
@@ -401,29 +462,27 @@ export function ApplicationsTable({
             </SelectContent>
           </Select>
           <div className="flex items-center gap-2">
-            <Button
+            <button
               type="button"
-              variant="outline"
-              size="icon-sm"
+              className="btn sm"
               aria-label="Previous page"
               disabled={loading || pageIndex <= 0}
               onClick={() => setPage(Math.max(0, pageIndex - 1))}
             >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
+              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
             <span className="min-w-14 text-center text-[13px] tabular-nums text-muted-foreground" aria-live="polite">
               {pageIndex + 1} of {pageCount}
             </span>
-            <Button
+            <button
               type="button"
-              variant="outline"
-              size="icon-sm"
+              className="btn sm"
               aria-label="Next page"
               disabled={loading || pageIndex + 1 >= pageCount}
               onClick={() => setPage(pageIndex + 1)}
             >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
           </div>
         </div>
       </div>
@@ -435,7 +494,7 @@ export function ApplicationsTable({
       <>
         {filters}
         <section
-          className="overflow-hidden rounded-lg border border-border bg-card shadow-sm"
+          className="card min-w-0 p-0"
           aria-label="Applications list"
         >
           {grid}

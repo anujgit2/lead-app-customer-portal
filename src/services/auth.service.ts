@@ -12,6 +12,7 @@ import type {
   LoginRequest,
   RegisterApiRequest,
   RegisterApiResponse,
+  ResendOtpRequest,
   User,
   VerifyEmailOtpRequest,
   VerifyEmailOtpResponse,
@@ -160,6 +161,14 @@ export const authService = {
     }
   },
 
+  async resendOtp(data: ResendOtpRequest): Promise<void> {
+    try {
+      await apiClient.post("/auth/register/resend", data);
+    } catch (error) {
+      throw parseApiError(error);
+    }
+  },
+
   async completeRegistration(
     registerData: RegisterApiRequest,
     userId: string,
@@ -227,7 +236,8 @@ export const authService = {
     }
   },
 
-  async updateProfile(data: { firstName: string; lastName: string }): Promise<User> {
+  /** Name and phone go in one PATCH, so a single save updates both together. */
+  async updateProfile(data: { firstName: string; lastName: string; phone?: string }): Promise<User> {
     try {
       const { data: updated } = await apiClient.patch<User>("/auth/profile", data);
       persistUser(updated);
@@ -252,6 +262,18 @@ export const authService = {
       await apiClient.post("/auth/password/forgot", {
         identifier,
         channel: "EMAIL",
+      });
+    } catch (error) {
+      throw parseApiError(error);
+    }
+  },
+
+  /** Signed-in password change. Endpoint shape is assumed; confirm it against the accounts API. */
+  async changePassword(data: { currentPassword: string; newPassword: string }): Promise<void> {
+    try {
+      await apiClient.post("/auth/password/change", {
+        currentPassword: data.currentPassword,
+        newPassword: data.newPassword,
       });
     } catch (error) {
       throw parseApiError(error);

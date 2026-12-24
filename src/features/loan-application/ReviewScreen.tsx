@@ -2,7 +2,8 @@
 
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { FieldOption, FormData, FormSection, FormTemplate, StoredFileReference } from "@/types";
+import type { FieldOption, FormData, FormSection, FormTemplate, MaskConfig, StoredFileReference } from "@/types";
+import { applyMask } from "@/utils/mask";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -75,10 +76,14 @@ function ReviewValue({
   value,
   type,
   options,
+  mask,
+  prefix,
 }: {
   value: unknown;
   type?: string;
   options?: FieldOption[];
+  mask?: MaskConfig;
+  prefix?: string;
 }) {
   if (value === null || value === undefined || value === "") {
     return <NotProvided />;
@@ -142,6 +147,11 @@ function ReviewValue({
     }
     return <span>{formatted}</span>;
   }
+  if (mask?.pattern && typeof value === "string") {
+    // Masked fields (e.g. mobile numbers) show the mask and prefix, as they do in the form.
+    const masked = applyMask(value, mask.pattern, mask.transform);
+    return <span>{prefix ? `${prefix} ${masked}` : masked}</span>;
+  }
   if (Array.isArray(value)) {
     const files = value.filter(isStoredFileReference);
     if (type === "file" || type === "document" || (files.length > 0 && files.length === value.length)) {
@@ -168,7 +178,7 @@ function ReviewFieldGrid({
         <div key={item.key}>
           <dt className="text-[13px] font-medium text-muted-foreground">{item.label}</dt>
           <dd className="m-0 mt-0.5 break-words text-sm font-normal text-foreground">
-            <ReviewValue value={item.value} type={item.type} options={item.options} />
+            <ReviewValue value={item.value} type={item.type} options={item.options} mask={item.mask} prefix={item.prefix} />
           </dd>
         </div>
       ))}

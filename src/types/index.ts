@@ -1,6 +1,8 @@
 // ─── Auth Types ────────────────────────────────────────────────────────────────
 export interface User {
   id: string;
+  /** Customer-facing account number (accounts.users.account_id), null until assigned. */
+  accountId?: string | null;
   tenantId?: string;
   firstName: string;
   middleName?: string | null;
@@ -12,6 +14,8 @@ export interface User {
   phoneVerified?: boolean;
   consented?: boolean;
   status?: string;
+  /** When the account was created (accounts.users.created_at). */
+  memberSince?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -95,6 +99,12 @@ export interface VerifyEmailOtpRequest {
   otp: string;
 }
 
+export interface ResendOtpRequest {
+  userId: string;
+  channel: "EMAIL" | "PHONE";
+  destination: string;
+}
+
 export interface VerifyEmailOtpResponse {
   activated: boolean;
   message: string;
@@ -174,6 +184,10 @@ export interface LoanApplication {
   memoGeneratedAt?: string;
   /** Set for rows that are leads rather than applications: where the row opens. */
   href?: string;
+  /** The company the application is for, when known. */
+  companyName?: string;
+  /** The partner who created the lead, when known. */
+  agentName?: string;
 }
 
 export type ApplicationMemoStatus = "PENDING" | "GENERATED" | "FAILED";

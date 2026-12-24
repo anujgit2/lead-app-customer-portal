@@ -28,7 +28,6 @@ const ROUTES = [
   "/auth/forgot-password/",
   "/auth/login/",
   "/auth/register/",
-  "/auth/session-expired/",
   "/dashboard/",
   "/dev/form-playground/",
   "/documents/",

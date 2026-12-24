@@ -76,7 +76,9 @@ export function ApplicationViewScreen({
   const submittedDate = formatOptionalDate(application.submittedAt);
   const updatedDate = formatOptionalDate(application.updatedAt);
   const company = findCompanyName(formData);
-  const rawAmount = findField(formData, "loanAmount");
+  // Leads store the requested amount as requestedLoanAmount; applications use loanAmount.
+  const rawAmount =
+    findField(formData, "loanAmount") ?? findField(formData, "requestedLoanAmount") ?? findField(formData, "requestedAmount");
   const amountNumber = rawAmount === undefined ? NaN : Number(String(rawAmount).replace(/,/g, ""));
   const amountText = Number.isFinite(amountNumber) ? formatCurrency(amountNumber) : null;
   const termValue = findField(formData, "loanTerm");
@@ -93,7 +95,8 @@ export function ApplicationViewScreen({
   };
   const purposeItems = Array.isArray(purposeValue) ? purposeValue : purposeValue !== undefined ? [purposeValue] : [];
   const purposeText = purposeItems.map(purposeLabel).filter(Boolean).join(", ") || null;
-  const requirementParts = [amountText, termValue !== undefined ? `${termValue} months` : null, purposeText].filter(
+  // The amount is shown large beside the company name in the hero, so it is not repeated in the line below.
+  const requirementParts = [termValue !== undefined ? `${termValue} months` : null, purposeText].filter(
     (part): part is string => Boolean(part)
   );
   const stage =
@@ -149,9 +152,10 @@ export function ApplicationViewScreen({
           <div className="relative z-10 min-w-0">
             <h1
               id="application-title"
-              className="text-xl font-semibold leading-7 tracking-tight"
+              className="truncate text-xl font-semibold leading-7 tracking-tight"
+              data-testid={company ? "application-company" : undefined}
             >
-              Application details
+              {company ?? "Application details"}
             </h1>
             <p className="mt-1 text-[13px] font-semibold opacity-95">{product.name}</p>
             <p className="mt-2 max-w-[46ch] text-[13px] leading-5 opacity-90">
@@ -174,9 +178,9 @@ export function ApplicationViewScreen({
           </div>
 
           <div className="relative z-10 flex flex-col gap-3 rounded-[10px] bg-card px-4 py-3.5 text-foreground shadow-sm">
-            {company ? (
-              <p className="truncate text-[13px] font-semibold" data-testid="application-company">
-                {company}
+            {amountText ? (
+              <p className="num text-[24px] font-bold leading-8 text-primary" data-testid="application-amount">
+                {amountText}
               </p>
             ) : null}
             <div className="flex flex-wrap items-center gap-2 text-[13px] font-semibold">

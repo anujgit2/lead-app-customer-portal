@@ -27,7 +27,7 @@ import type { DocumentProfileRelation } from "@/types";
 import { useDocumentTypes } from "../api/queries";
 import { uploadFailureMessage, useUpload } from "../hooks/useUpload";
 import type { UploadSubmission } from "../types";
-import { ACCEPT_ATTRIBUTE, MAX_UPLOAD_BYTES } from "../utils/constants";
+import { ACCEPT_ATTRIBUTE, MAX_UPLOAD_BYTES, UPLOAD_RULE_TEXT } from "../utils/constants";
 import { categoryFiltersFor, categoryKey, categoryLabel } from "../utils/format";
 import { validateUploadFile } from "../utils/upload";
 
@@ -253,7 +253,7 @@ function UploadDialogForm({
             <div className="min-w-0">
               <DialogTitle>{locked ? "Upload new version" : "Upload document"}</DialogTitle>
               <DialogDescription className="mt-0.5">
-                PDF, images and spreadsheets up to 25 MB.
+                Accepted: {UPLOAD_RULE_TEXT}.
               </DialogDescription>
             </div>
           </DialogHeader>

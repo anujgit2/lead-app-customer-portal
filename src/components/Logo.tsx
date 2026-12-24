@@ -41,18 +41,17 @@ export function BrandLockup({
   );
 }
 
-export function Logo({
-  href = "/",
-  className,
-  wordmarkClassName,
-}: {
-  href?: string;
-  className?: string;
-  wordmarkClassName?: string;
-}) {
+/** The Loantris logo image. Used when the tenant sets no logo of its own. */
+export const DEFAULT_BRAND_LOGO_SRC = "/brand/loantris-primary.svg";
+
+/**
+ * The brand logo for auth screens and the header: the tenant's logo when it is set and loads, otherwise the
+ * Loantris logo image. Never the text wordmark.
+ */
+export function BrandMark({ className }: { className?: string }) {
   const { config } = useTenantUi();
   const logoUrl = config.theme.logoUrl;
-  const logoAlt = config.theme.logoAlt;
+  const logoAlt = config.theme.logoAlt || "Loantris";
   const [imageFailed, setImageFailed] = useState(false);
   const [trackedLogoUrl, setTrackedLogoUrl] = useState(logoUrl);
 
@@ -61,6 +60,31 @@ export function Logo({
     setTrackedLogoUrl(logoUrl);
     setImageFailed(false);
   }
+
+  const useTenantLogo = !!logoUrl && !imageFailed;
+  return (
+    <img
+      src={useTenantLogo ? logoUrl : DEFAULT_BRAND_LOGO_SRC}
+      alt={logoAlt}
+      width={141}
+      height={32}
+      className={cn("h-8 w-auto max-w-[140px] object-contain", className)}
+      onError={() => {
+        if (useTenantLogo) setImageFailed(true);
+      }}
+    />
+  );
+}
+
+export function Logo({
+  href = "/",
+  className,
+}: {
+  href?: string;
+  className?: string;
+}) {
+  const { config } = useTenantUi();
+  const logoAlt = config.theme.logoAlt;
 
   return (
     <Link
@@ -71,16 +95,7 @@ export function Logo({
         className
       )}
     >
-      {logoUrl && !imageFailed ? (
-        <img
-          src={logoUrl}
-          alt=""
-          className="h-8 w-auto max-w-[140px] object-contain"
-          onError={() => setImageFailed(true)}
-        />
-      ) : (
-        <BrandWordmark className={wordmarkClassName} />
-      )}
+      <BrandMark />
     </Link>
   );
 }

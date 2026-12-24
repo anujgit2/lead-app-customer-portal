@@ -130,6 +130,27 @@ export function clearAuthError() {
   sessionStorage.removeItem(AUTH_ERROR_KEY);
 }
 
+/** Pages that work without signing in. A 401 there does not send the customer to sign-in. */
+const PUBLIC_PAGE_PREFIXES = [
+  "/auth/login",
+  "/auth/register",
+  "/auth/session-expired",
+  "/apply",
+  "/lead-invite",
+  "/s",
+  "/shared",
+  "/t",
+];
+
+/**
+ * Whole path segments only: "/apply" covers "/apply" and "/apply/...", but not "/apply-for-loan/...",
+ * which is signed-in work.
+ */
+export function isPublicPagePath(path: string): boolean {
+  if (path === "/") return true;
+  return PUBLIC_PAGE_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+}
+
 export function handleSessionExpired(from?: string) {
   if (isIdleLocked()) return;
   clearFullSession();

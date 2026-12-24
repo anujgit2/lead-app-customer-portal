@@ -36,5 +36,8 @@ export const ALLOWED_EXTENSIONS = [
 
 export const ACCEPT_ATTRIBUTE = ALLOWED_EXTENSIONS.map((extension) => `.${extension}`).join(",");
 
+/** Human-readable upload rule, e.g. "PDF, JPG, … · up to 25 MB per file". Built from the same list the uploader accepts. */
+export const UPLOAD_RULE_TEXT = `${ALLOWED_EXTENSIONS.map((extension) => extension.toUpperCase()).join(", ")} · up to ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB per file`;
+
 export const DOCUMENT_DIALOG_CLASS =
   "max-h-[min(90vh,840px)] w-[calc(100%-1.5rem)] max-w-lg gap-6 overflow-y-auto border-slate-100 p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] sm:w-full sm:p-8";

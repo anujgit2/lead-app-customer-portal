@@ -2,6 +2,7 @@ import axios, { type AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { isIdleLocked } from "@/lib/idle-lock";
 import {
   handleSessionExpired,
+  isPublicPagePath,
   isSessionExpiredRedirectSuppressed,
 } from "@/lib/session";
 import { isAccountsApiPath, resolveApiBaseUrl, resolveAuthApiBaseUrl } from "@/lib/api-base-url";
@@ -98,20 +99,11 @@ apiClient.interceptors.response.use(
         !isSessionExpiredRedirectSuppressed()
       ) {
         const path = window.location.pathname;
-        const isPublicPage =
-          path === "/" ||
-          path.startsWith("/t/") ||
-          path.startsWith("/auth/login") ||
-          path.startsWith("/auth/register") ||
-          path.startsWith("/auth/session-expired") ||
-          path.startsWith("/apply") ||
-          path.startsWith("/lead-invite") ||
-          path.startsWith("/s/") ||
-          path.startsWith("/shared");
 
-        if (!isPublicPage) {
+        if (!isPublicPagePath(path)) {
           handleSessionExpired(path);
-          window.location.href = "/auth/session-expired";
+          // Straight to sign-in, with no interstitial page; replace keeps Back from returning here.
+          window.location.replace("/auth/login/");
         }
       }
     }

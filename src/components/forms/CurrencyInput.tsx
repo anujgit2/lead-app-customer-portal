@@ -20,6 +20,10 @@ interface CurrencyInputProps {
   disabled?: boolean;
   readOnly?: boolean;
   placeholder?: string;
+  /** Extra classes for the amount text, e.g. a colour or weight for one screen. */
+  className?: string;
+  /** Classes for the ₹ symbol, so it can match the amount's size and colour. */
+  symbolClassName?: string;
 }
 
 export function CurrencyInput({
@@ -33,6 +37,8 @@ export function CurrencyInput({
   disabled,
   readOnly,
   placeholder,
+  className,
+  symbolClassName,
 }: CurrencyInputProps) {
   const format = resolveCurrencyFormat(field);
 
@@ -41,12 +47,12 @@ export function CurrencyInput({
       customInput={Input}
       getInputRef={inputRef}
       id={id}
-      className="text-right tabular-nums"
+      className={["text-right tabular-nums", className].filter(Boolean).join(" ")}
       error={error}
       disabled={disabled}
       readOnly={readOnly}
       placeholder={placeholder}
-      startAdornment={<span className="text-sm font-medium">₹</span>}
+      startAdornment={<span className={symbolClassName ?? "text-sm font-medium"}>₹</span>}
       thousandSeparator={format.useGrouping ? format.thousandSeparator : false}
       decimalSeparator={format.decimalSeparator}
       decimalScale={format.decimalScale}

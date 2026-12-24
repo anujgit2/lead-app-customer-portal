@@ -33,7 +33,7 @@ interface ImportDialogProps {
 
 function portalReturnUrl(): string {
   if (typeof window === "undefined") return "";
-  return `${window.location.origin}/documents?import=digilocker`;
+  return `${window.location.origin}/documents/dashboard/?import=digilocker`;
 }
 
 function openExternal(url: string) {

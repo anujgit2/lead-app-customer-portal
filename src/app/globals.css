@@ -366,6 +366,21 @@
     box-shadow: var(--ap-shadow-sm);
   }
 
+  /* Card with a hairline edge and a light top highlight (Apple-style border). Same size as .card. */
+  .ap-card-edge {
+    background: var(--ap-surface);
+    border: 1px solid hsl(var(--border) / 0.6);
+    border-top-color: rgba(255, 255, 255, 0.6);
+    border-radius: 10px;
+    padding: 14px 16px;
+    box-shadow: var(--ap-shadow-sm);
+  }
+  @media (prefers-contrast: more) {
+    .ap-card-edge {
+      border: 1px solid hsl(var(--border));
+    }
+  }
+
   /* Status tag with a dot. */
   .pill {
     display: inline-flex;

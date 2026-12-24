@@ -13,7 +13,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authService } from "@/services/auth.service";
 import { useAuthStore } from "@/store/auth.store";
-import { clearFullSession } from "@/lib/session";
+import { clearFullSession, getAuthError } from "@/lib/session";
+import { Notice } from "@/components/portal/Notice";
 import { toast } from "sonner";
 import { FieldError } from "@/features/auth/AuthScreen";
 import { FieldStack, inputFields } from "@/features/tenant-ui/FieldStack";
@@ -45,9 +46,15 @@ export function LoginForm() {
   const { config } = useTenantUi();
   const formCopy = config.forms.signin;
   const [showPassword, setShowPassword] = useState(false);
+  /** Set when a request was refused with 401 and the customer was sent here. */
+  const [loggedOut, setLoggedOut] = useState(false);
 
+  // A 401 saves a notice before it sends the customer here. Read it before the session is cleared.
   // Clear all tokens and cookies when landing on login page
   useEffect(() => {
+    // Reading sessionStorage once on mount can only be known in the browser, so it has to set state here.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (getAuthError()) setLoggedOut(true);
     clearFullSession();
   }, []);
 
@@ -155,6 +162,12 @@ export function LoginForm() {
             <h1 className="text-xl font-semibold leading-7 tracking-[-0.015em] text-foreground">{formCopy.title}</h1>
             <p className="mt-1 text-sm leading-6 text-muted-foreground">{formCopy.subtitle}</p>
           </div>
+
+          {loggedOut && (
+            <Notice tone="warn" title="You are logged out" testId="logged-out-notice">
+              Your session has ended. Please sign in again to continue.
+            </Notice>
+          )}
 
           <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
             <FieldStack fields={inputs} render={renderInput} />

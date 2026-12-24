@@ -1,36 +1,34 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import Link from "next/link";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  User,
-  Phone,
-  Shield,
-  Save,
-  Mail,
-  CheckCircle2,
-  Loader2,
   CalendarDays,
+  Copy,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Loader2,
+  Mail,
+  Phone,
+  Save,
+  User,
 } from "lucide-react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Card, CardContent } from "@/components/ui/card";
+import { toast } from "sonner";
 import { PageShell } from "@/components/PageShell";
 import { Notice } from "@/components/portal/Notice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import { authService } from "@/services/auth.service";
 import { useAuthStore } from "@/store/auth.store";
 import { parseApiError } from "@/lib/api-error";
 import { cn, formatDate, getInitials } from "@/lib/utils";
-import { toast } from "sonner";
 import type { User as UserType } from "@/types";
 
 // ─── Schemas ──────────────────────────────────────────────────────────────────
@@ -38,360 +36,424 @@ import type { User as UserType } from "@/types";
 const personalSchema = z.object({
   firstName: z.string().min(1, "Required"),
   lastName: z.string().min(1, "Required"),
-});
-
-const contactSchema = z.object({
   phone: z.string().regex(/^[+]?[\d\s\-().]{10,15}$/, "Invalid number"),
 });
 
+const passwordSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Enter your current password"),
+    newPassword: z
+      .string()
+      .min(8, "At least 8 characters")
+      .regex(/[A-Z]/, "Include one uppercase letter")
+      .regex(/[0-9]/, "Include one number")
+      .regex(/[^A-Za-z0-9]/, "Include one special character"),
+    confirmPassword: z.string(),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: "Passwords do not match",
+    path: ["confirmPassword"],
+  })
+  .refine((data) => data.newPassword !== data.currentPassword, {
+    message: "Choose a password different from the current one",
+    path: ["newPassword"],
+  });
+
 type PersonalFormData = z.infer<typeof personalSchema>;
-type ContactFormData = z.infer<typeof contactSchema>;
+type PasswordFormData = z.infer<typeof passwordSchema>;
 
-// ─── Personal Tab ─────────────────────────────────────────────────────────────
+function errorMessage(err: unknown, fallback: string): string {
+  if (err && typeof err === "object" && "message" in err) {
+    return String((err as { message: unknown }).message) || fallback;
+  }
+  return fallback;
+}
 
-function PersonalTab({ profile }: { profile: UserType | null }) {
+function memberSinceLabel(createdAt?: string): string {
+  if (!createdAt) return "—";
+  try {
+    return formatDate(createdAt);
+  } catch {
+    return "—";
+  }
+}
+
+// ─── Header and identity ──────────────────────────────────────────────────────
+
+/**
+ * Share of the account's security checks that are done. Only checks the API
+ * actually reports are counted, so the score never claims more than we know.
+ */
+function securityScore(profile: UserType): { percent: number; mobileVerified: boolean } {
+  const checks = [profile.emailVerified, profile.phoneVerified];
+  const done = checks.filter(Boolean).length;
+  return { percent: Math.round((done / checks.length) * 100), mobileVerified: !!profile.phoneVerified };
+}
+
+function VerificationPill({ verified }: { verified?: boolean }) {
+  return (
+    <span className={cn("pill shrink-0", verified ? "ok" : "warn")}>{verified ? "Verified" : "Unverified"}</span>
+  );
+}
+
+function DetailTile({
+  icon: Icon,
+  label,
+  value,
+  trailing,
+  mono,
+}: {
+  icon: typeof Mail;
+  label: string;
+  value: string;
+  trailing?: React.ReactNode;
+  mono?: boolean;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5 rounded-[7px] border border-border bg-muted/40 p-3">
+      <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+        <span className="min-w-0 truncate">{label}</span>
+        {trailing}
+      </div>
+      <p className={cn("truncate text-[13px] font-medium", mono && "font-mono text-xs")} title={value}>
+        {value}
+      </p>
+    </div>
+  );
+}
+
+function IdentityCard({ profile }: { profile: UserType }) {
+  const fullName = [profile.firstName, profile.middleName, profile.lastName].filter(Boolean).join(" ");
+  const memberSince = memberSinceLabel(profile.memberSince ?? profile.createdAt);
+  const accountId = profile.accountId ?? "";
+
+  const copyAccountId = async () => {
+    if (!accountId) return;
+    try {
+      await navigator.clipboard.writeText(accountId);
+      toast.success("Account ID copied");
+    } catch {
+      toast.error("Couldn’t copy the account ID");
+    }
+  };
+
+  return (
+    <section className="ap-card-edge" aria-labelledby="identity-heading">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <Avatar className="h-11 w-11 shrink-0">
+            <AvatarFallback className="bg-primary text-sm text-primary-foreground">
+              {getInitials(profile.firstName, profile.lastName)}
+            </AvatarFallback>
+          </Avatar>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 id="identity-heading" className="truncate text-[15px] font-semibold leading-[22px] tracking-tight">
+                {fullName || "—"}
+              </h2>
+              {profile.status && (
+                <span className={cn("pill", profile.status === "ACTIVE" ? "ok" : "neu")}>{profile.status}</span>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground">Member since {memberSince}</p>
+          </div>
+        </div>
+        <Button type="button" variant="outline" size="sm" className="gap-2" onClick={() => void copyAccountId()} disabled={!accountId}>
+          <Copy aria-hidden="true" className="h-3.5 w-3.5" />
+          Copy account ID
+        </Button>
+      </div>
+
+      <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+        <DetailTile
+          icon={Mail}
+          label="Email address"
+          value={profile.email || "—"}
+          trailing={<VerificationPill verified={profile.emailVerified} />}
+        />
+        <DetailTile
+          icon={Phone}
+          label="Mobile number"
+          value={profile.phone || "Not added"}
+          trailing={profile.phone ? <VerificationPill verified={profile.phoneVerified} /> : undefined}
+        />
+        <DetailTile icon={CalendarDays} label="Member since" value={memberSince} />
+        <DetailTile icon={User} label="Account ID" value={accountId || "Not assigned"} mono />
+      </div>
+    </section>
+  );
+}
+
+// ─── Section shell ────────────────────────────────────────────────────────────
+
+function Section({
+  id,
+  title,
+  description,
+  children,
+}: {
+  id: string;
+  title: string;
+  description: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="ap-card-edge" aria-labelledby={id}>
+      <div className="mb-4">
+        <h2 id={id} className="text-[15px] font-semibold leading-[22px] tracking-tight">
+          {title}
+        </h2>
+        <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+// ─── Personal details: name and phone, saved together ─────────────────────────
+
+function PersonalContactSection({ profile }: { profile: UserType }) {
   const { setUser } = useAuthStore();
   const queryClient = useQueryClient();
 
-  const { register, handleSubmit, reset, formState: { errors, isSubmitting } } =
-    useForm<PersonalFormData>({
-      resolver: zodResolver(personalSchema),
-      defaultValues: {
-        firstName: profile?.firstName ?? "",
-        lastName: profile?.lastName ?? "",
-      },
-    });
+  const values = {
+    firstName: profile.firstName ?? "",
+    lastName: profile.lastName ?? "",
+    phone: profile.phone ?? "",
+  };
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting, isDirty },
+  } = useForm<PersonalFormData>({
+    resolver: zodResolver(personalSchema),
+    defaultValues: values,
+  });
 
   useEffect(() => {
-    if (profile) {
-      reset({
-        firstName: profile.firstName,
-        lastName: profile.lastName,
-      });
-    }
-  }, [profile, reset]);
+    reset({
+      firstName: profile.firstName ?? "",
+      lastName: profile.lastName ?? "",
+      phone: profile.phone ?? "",
+    });
+  }, [profile.firstName, profile.lastName, profile.phone, reset]);
 
   const onSubmit = async (data: PersonalFormData) => {
     try {
       const updated = await authService.updateProfile(data);
       setUser(updated);
       queryClient.setQueryData(["profile"], updated);
-      toast.success("Personal information updated");
+      toast.success("Details updated");
     } catch (err: unknown) {
-      const message =
-        err && typeof err === "object" && "message" in err
-          ? String((err as { message: string }).message)
-          : "Failed to update profile";
-      toast.error(message);
+      toast.error(errorMessage(err, "Failed to update your details"));
     }
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-      <div className="grid sm:grid-cols-2 gap-4">
-        <div className="space-y-1.5">
-          <Label htmlFor="firstName">First Name</Label>
-          <Input id="firstName" error={!!errors.firstName} {...register("firstName")} />
-          {errors.firstName && (
-            <p className="text-xs text-danger-strong">{errors.firstName.message}</p>
-          )}
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="lastName">Last Name</Label>
-          <Input id="lastName" error={!!errors.lastName} {...register("lastName")} />
-          {errors.lastName && (
-            <p className="text-xs text-danger-strong">{errors.lastName.message}</p>
-          )}
-        </div>
-      </div>
+    <Section
+      id="personal-heading"
+      title="Personal details"
+      description="The name on your loan applications and the mobile number we use to reach you. Save them together."
+    >
+      <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="field">
+            <Label htmlFor="firstName">First name</Label>
+            <Input id="firstName" error={!!errors.firstName} {...register("firstName")} />
+            {errors.firstName && <span className="err">{errors.firstName.message}</span>}
+          </div>
+          <div className="field">
+            <Label htmlFor="lastName">Last name</Label>
+            <Input id="lastName" error={!!errors.lastName} {...register("lastName")} />
+            {errors.lastName && <span className="err">{errors.lastName.message}</span>}
+          </div>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="email">Email Address</Label>
-        <div className="relative">
-          <Input
-            id="email"
-            type="email"
-            value={profile?.email ?? ""}
-            readOnly
-            className="bg-muted/50 pr-28"
-          />
-          {profile?.emailVerified && (
-            <span className="pill ok absolute right-2 top-1/2 -translate-y-1/2">
-              Verified
-            </span>
-          )}
-        </div>
-        <p className="text-xs text-muted-foreground">Email cannot be changed here.</p>
-      </div>
-
-      <div className="flex justify-end pt-2">
-        <Button type="submit" loading={isSubmitting} className="w-full gap-2 sm:w-auto">
-          <Save className="h-4 w-4" />
-          Save Changes
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-// ─── Contact Tab ──────────────────────────────────────────────────────────────
-
-function ContactTab({ profile }: { profile: UserType | null }) {
-  const { setUser } = useAuthStore();
-  const queryClient = useQueryClient();
-  const { register, handleSubmit, reset, formState: { errors, isSubmitting } } =
-    useForm<ContactFormData>({
-      resolver: zodResolver(contactSchema),
-      defaultValues: { phone: profile?.phone ?? "" },
-    });
-
-  useEffect(() => {
-    if (profile) reset({ phone: profile.phone ?? "" });
-  }, [profile, reset]);
-
-  const onSubmit = async (data: ContactFormData) => {
-    try {
-      const updated = await authService.updateContact({ phone: data.phone });
-      setUser(updated);
-      queryClient.setQueryData(["profile"], updated);
-      toast.success("Contact information updated");
-    } catch (err: unknown) {
-      const message =
-        err && typeof err === "object" && "message" in err
-          ? String((err as { message: string }).message)
-          : "Failed to update contact information";
-      toast.error(message);
-    }
-  };
-
-  return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-      <div className="space-y-1.5">
-        <Label htmlFor="phone">Mobile Number</Label>
-        <div className="relative">
-          <Input
-            id="phone"
-            type="tel"
-            error={!!errors.phone}
-            className={profile?.phoneVerified ? "pr-28" : ""}
-            {...register("phone")}
-          />
-          {profile?.phoneVerified && (
-            <span className="pill ok absolute right-2 top-1/2 -translate-y-1/2">
-              Verified
-            </span>
-          )}
-        </div>
-        {errors.phone && (
-          <p className="text-xs text-danger-strong">{errors.phone.message}</p>
-        )}
-      </div>
-
-      <div className="flex justify-end pt-2">
-        <Button type="submit" loading={isSubmitting} className="w-full gap-2 sm:w-auto">
-          <Save className="h-4 w-4" />
-          Save Changes
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-// ─── Security Tab ─────────────────────────────────────────────────────────────
-
-function SecurityTab({ profile }: { profile: UserType | null }) {
-  const [resetSent, setResetSent] = useState(false);
-  const [sending, setSending] = useState(false);
-
-  const handleForgotPassword = async () => {
-    if (!profile?.email) return;
-    setSending(true);
-    try {
-      await authService.forgotPassword(profile.email);
-      setResetSent(true);
-      toast.success("Password reset email sent. Check your inbox.");
-    } catch (err: unknown) {
-      const message =
-        err && typeof err === "object" && "message" in err
-          ? String((err as { message: string }).message)
-          : "Failed to send reset email";
-      toast.error(message);
-    } finally {
-      setSending(false);
-    }
-  };
-
-  return (
-    <div className="space-y-6">
-      {/* Reset Password */}
-      <div className="space-y-4">
-        <div>
-          <h4 className="text-[15px] font-semibold">Password Reset</h4>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            We&apos;ll send a password reset OTP to your email address.
-          </p>
-        </div>
-
-        <div className="rounded-lg border bg-muted/30 p-4 flex items-center gap-3">
-          <Mail className="h-4 w-4 text-muted-foreground shrink-0" />
-          <span className="text-sm">{profile?.email ?? "—"}</span>
-        </div>
-
-        {resetSent ? (
-          <Alert variant="success">
-            <CheckCircle2 aria-hidden />
-            <AlertDescription>
-              Reset OTP sent. Check your inbox and enter the code on the reset page.
-            </AlertDescription>
-          </Alert>
-        ) : (
-          <Button
-            type="button"
-            variant="outline"
-            className="gap-2"
-            disabled={sending || !profile?.email}
-            onClick={handleForgotPassword}
-          >
-            {sending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+          <div className="field">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="email">Email address</Label>
+              {profile.emailVerified && <span className="pill ok">Verified</span>}
+            </div>
+            <Input id="email" type="email" value={profile.email ?? ""} readOnly />
+            <span className="text-xs text-muted-foreground">Email cannot be changed here.</span>
+          </div>
+          <div className="field">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="phone">Mobile number</Label>
+              {profile.phone && <VerificationPill verified={profile.phoneVerified} />}
+            </div>
+            <Input id="phone" type="tel" error={!!errors.phone} {...register("phone")} />
+            {errors.phone ? (
+              <span className="err">{errors.phone.message}</span>
             ) : (
-              <Shield className="h-4 w-4" />
+              <span className="text-xs text-muted-foreground">Changing the number marks it unverified.</span>
             )}
-            Send Password Reset Email
-          </Button>
-        )}
-      </div>
-
-      <Separator />
-
-      {/* Security Preferences */}
-      <div className="space-y-4">
-        <h4 className="text-[15px] font-semibold">Security Preferences</h4>
-        <div className="space-y-3">
-          {[
-            { label: "Two-factor authentication", desc: "Add an extra layer of security", defaultChecked: false },
-            { label: "Login notifications", desc: "Get notified of new sign-ins", defaultChecked: true },
-            { label: "Session timeout", desc: "Auto sign-out after 30 min of inactivity", defaultChecked: true },
-          ].map((item) => (
-            <div key={item.label} className="flex items-center justify-between py-2">
-              <div>
-                <p className="text-sm font-medium">{item.label}</p>
-                <p className="text-xs text-muted-foreground">{item.desc}</p>
-              </div>
-              <Switch defaultChecked={item.defaultChecked} />
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─── Details Overview ─────────────────────────────────────────────────────────
-
-function VerificationPill({ verified }: { verified?: boolean }) {
-  return <span className={cn("pill shrink-0", verified ? "ok" : "warn")}>{verified ? "Verified" : "Unverified"}</span>;
-}
-
-function DetailRow({
-  icon: Icon,
-  label,
-  value,
-  trailing,
-}: {
-  icon: typeof Mail;
-  label: string;
-  value: string;
-  trailing?: React.ReactNode;
-}) {
-  return (
-    <div className="flex items-start gap-3 py-3">
-      <div className="h-8 w-8 rounded-lg bg-muted/60 flex items-center justify-center shrink-0">
-        <Icon className="h-4 w-4 text-muted-foreground" />
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="text-xs text-muted-foreground">{label}</p>
-        <p className="mt-0.5 break-all text-[13px] font-medium">{value}</p>
-      </div>
-      {trailing}
-    </div>
-  );
-}
-
-function ProfileOverview({ profile }: { profile: UserType | null }) {
-  if (!profile) return null;
-
-  let memberSince = "—";
-  if (profile.createdAt) {
-    try {
-      memberSince = formatDate(profile.createdAt);
-    } catch {
-      memberSince = "—";
-    }
-  }
-
-  const fullName = [profile.firstName, profile.middleName, profile.lastName]
-    .filter(Boolean)
-    .join(" ");
-
-  return (
-    <Card>
-      <CardContent className="p-4 sm:p-5">
-        <div className="flex min-w-0 items-center gap-3">
-          <Avatar className="h-12 w-12 shrink-0">
-            <AvatarFallback className="bg-primary text-sm text-primary-foreground">
-              {getInitials(profile.firstName, profile.lastName)}
-            </AvatarFallback>
-          </Avatar>
-          <div className="min-w-0">
-            <h2 className="truncate text-[15px] font-semibold leading-[22px] tracking-tight">
-              {fullName || "—"}
-            </h2>
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-              {profile.status && (
-                <span className={cn("pill", profile.status === "ACTIVE" ? "ok" : "neu")}>
-                  {profile.status}
-                </span>
-              )}
-              <span className="text-xs text-muted-foreground">
-                Member since {memberSince}
-              </span>
-            </div>
           </div>
         </div>
 
-        <Separator className="my-4" />
+        {!profile.phoneVerified && (
+          <Notice tone="warn" title="Verify your mobile number">
+            Required for EMI reminders and disbursal OTPs. Sending the code isn’t available yet.
+          </Notice>
+        )}
 
-        <div className="grid sm:grid-cols-2 sm:gap-x-8 divide-y sm:divide-y-0">
-          <DetailRow
-            icon={Mail}
-            label="Email address"
-            value={profile.email || "—"}
-            trailing={<VerificationPill verified={profile.emailVerified} />}
-          />
-          <DetailRow
-            icon={Phone}
-            label="Mobile number"
-            value={profile.phone || "Not added"}
-            trailing={
-              profile.phone ? (
-                <VerificationPill verified={profile.phoneVerified} />
-              ) : undefined
-            }
-          />
-          <DetailRow
-            icon={CalendarDays}
-            label="Member since"
-            value={memberSince}
-          />
-          <DetailRow icon={User} label="Account ID" value={profile.id || "—"} />
+        <div className="flex justify-end">
+          <Button type="submit" loading={isSubmitting} disabled={!isDirty} className="w-full gap-2 sm:w-auto">
+            <Save aria-hidden="true" className="h-4 w-4" />
+            Save changes
+          </Button>
         </div>
-      </CardContent>
-    </Card>
+      </form>
+    </Section>
   );
 }
 
-// ─── Profile Page ─────────────────────────────────────────────────────────────
+// ─── Change password ──────────────────────────────────────────────────────────
+
+function VisibilityToggle({
+  visible,
+  onToggle,
+  label,
+}: {
+  visible: boolean;
+  onToggle: () => void;
+  label: string;
+}) {
+  const Icon = visible ? EyeOff : Eye;
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-label={visible ? `Hide ${label}` : `Show ${label}`}
+      aria-pressed={visible}
+      className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+    >
+      <Icon aria-hidden="true" className="h-4 w-4" />
+    </button>
+  );
+}
+
+function PasswordSection() {
+  const [apiError, setApiError] = useState<string | null>(null);
+  const [visible, setVisible] = useState({ current: false, next: false, confirm: false });
+
+  const {
+    control,
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm<PasswordFormData>({
+    resolver: zodResolver(passwordSchema),
+    defaultValues: { currentPassword: "", newPassword: "", confirmPassword: "" },
+  });
+
+  const newPassword = useWatch({ control, name: "newPassword" }) ?? "";
+  const rules = [
+    { label: "8+ chars", ok: newPassword.length >= 8 },
+    { label: "Uppercase", ok: /[A-Z]/.test(newPassword) },
+    { label: "Number & symbol", ok: /[0-9]/.test(newPassword) && /[^A-Za-z0-9]/.test(newPassword) },
+  ];
+
+  const toggle = (key: keyof typeof visible) => setVisible((v) => ({ ...v, [key]: !v[key] }));
+
+  const onSubmit = async (data: PasswordFormData) => {
+    setApiError(null);
+    try {
+      await authService.changePassword({
+        currentPassword: data.currentPassword,
+        newPassword: data.newPassword,
+      });
+      reset();
+      toast.success("Password changed");
+    } catch (err: unknown) {
+      setApiError(errorMessage(err, "We couldn’t change your password. Try again."));
+    }
+  };
+
+  return (
+    <Section
+      id="password-heading"
+      title="Password"
+      description="Use at least 8 characters with an uppercase letter, a number and a special character."
+    >
+      <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
+        {apiError && (
+          <Notice tone="bad" title="Password not changed" testId="password-change-error">
+            {apiError}
+          </Notice>
+        )}
+
+        <div className="field">
+          <Label htmlFor="currentPassword">Current password</Label>
+          <Input
+            id="currentPassword"
+            type={visible.current ? "text" : "password"}
+            autoComplete="current-password"
+            placeholder="Enter current password"
+            error={!!errors.currentPassword}
+            endAdornment={<VisibilityToggle visible={visible.current} onToggle={() => toggle("current")} label="current password" />}
+            {...register("currentPassword")}
+          />
+          {errors.currentPassword && <span className="err">{errors.currentPassword.message}</span>}
+        </div>
+
+        <div className="field">
+          <Label htmlFor="newPassword">New password</Label>
+          <Input
+            id="newPassword"
+            type={visible.next ? "text" : "password"}
+            autoComplete="new-password"
+            placeholder="Create new password"
+            error={!!errors.newPassword}
+            endAdornment={<VisibilityToggle visible={visible.next} onToggle={() => toggle("next")} label="new password" />}
+            {...register("newPassword")}
+          />
+          <div className="mt-1 flex flex-wrap gap-1.5" aria-live="polite">
+            {rules.map((rule) => (
+              <span key={rule.label} className={cn("pill", rule.ok ? "ok" : "neu")}>
+                {rule.label}
+              </span>
+            ))}
+          </div>
+          {errors.newPassword && <span className="err">{errors.newPassword.message}</span>}
+        </div>
+
+        <div className="field">
+          <Label htmlFor="confirmPassword">Confirm new password</Label>
+          <Input
+            id="confirmPassword"
+            type={visible.confirm ? "text" : "password"}
+            autoComplete="new-password"
+            placeholder="Repeat new password"
+            error={!!errors.confirmPassword}
+            endAdornment={<VisibilityToggle visible={visible.confirm} onToggle={() => toggle("confirm")} label="confirmation" />}
+            {...register("confirmPassword")}
+          />
+          {errors.confirmPassword && <span className="err">{errors.confirmPassword.message}</span>}
+        </div>
+
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <Link href="/auth/forgot-password/" className="text-[13px] font-medium text-primary hover:underline">
+            Forgot your current password?
+          </Link>
+          <Button type="submit" loading={isSubmitting} className="w-full gap-2 sm:w-auto">
+            {isSubmitting ? (
+              <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+            ) : (
+              <KeyRound aria-hidden="true" className="h-4 w-4" />
+            )}
+            Change password
+          </Button>
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+// ─── Account page ─────────────────────────────────────────────────────────────
 
 export function ProfilePage() {
   const { user: storeUser, setUser } = useAuthStore();
@@ -408,18 +470,24 @@ export function ProfilePage() {
 
   const displayUser = profile ?? storeUser;
   const loadingFirst = isLoading && !displayUser;
+  const score = displayUser ? securityScore(displayUser) : null;
 
   return (
-    <PageShell width="narrow" className="gap-5">
+    <PageShell width="detail" className="gap-4">
       <div className="head">
         <div>
-          <h1>Your Profile</h1>
-          <p>Manage your personal information and account settings</p>
+          <h1>Account &amp; security</h1>
+          <p>Manage your personal details, contact verification and login credentials.</p>
         </div>
+        {score && (
+          <span className={cn("pill", score.mobileVerified ? "ok" : "warn")} data-testid="security-score">
+            Security: {score.percent}%{score.mobileVerified ? "" : " · Verify mobile"}
+          </span>
+        )}
       </div>
 
       {isError && !displayUser ? (
-        <Notice tone="bad" title="We couldn’t load your profile." testId="profile-load-error">
+        <Notice tone="bad" title="We couldn’t load your account." testId="profile-load-error">
           <button
             type="button"
             onClick={() => {
@@ -434,56 +502,34 @@ export function ProfilePage() {
       ) : null}
 
       {loadingFirst ? (
-        <Card aria-busy="true">
-          <CardContent className="flex items-center gap-3 p-4 sm:p-5">
-            <span className="h-12 w-12 shrink-0 animate-pulse rounded-full bg-muted" />
-            <span className="min-w-0 flex-1 space-y-2">
-              <span className="block h-3.5 w-2/3 animate-pulse rounded bg-muted" />
-              <span className="block h-3 w-1/3 animate-pulse rounded bg-muted" />
-            </span>
-          </CardContent>
-        </Card>
-      ) : (
-        <ProfileOverview profile={displayUser} />
-      )}
-
-      <Card>
-        <CardContent className="p-4 sm:p-5">
-          {loadingFirst ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-muted-foreground">
-              <Loader2 className="h-5 w-5 animate-spin" />
-              <span className="text-sm">Loading profile…</span>
+        <>
+          <section className="ap-card-edge" aria-busy="true">
+            <div className="flex items-center gap-3">
+              <span className="h-11 w-11 shrink-0 animate-pulse rounded-full bg-muted" />
+              <span className="min-w-0 flex-1 space-y-2">
+                <span className="block h-3.5 w-2/3 animate-pulse rounded bg-muted" />
+                <span className="block h-3 w-1/3 animate-pulse rounded bg-muted" />
+              </span>
             </div>
-          ) : isError && !displayUser ? null : (
-            <Tabs defaultValue="personal">
-              <TabsList className="mb-5 grid w-full grid-cols-3">
-                <TabsTrigger value="personal" className="min-w-0 gap-1.5 px-2 text-[13px]">
-                  <User className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                  <span className="truncate">Personal</span>
-                </TabsTrigger>
-                <TabsTrigger value="contact" className="min-w-0 gap-1.5 px-2 text-[13px]">
-                  <Phone className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                  <span className="truncate">Contact</span>
-                </TabsTrigger>
-                <TabsTrigger value="security" className="min-w-0 gap-1.5 px-2 text-[13px]">
-                  <Shield className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                  <span className="truncate">Security</span>
-                </TabsTrigger>
-              </TabsList>
-
-              <TabsContent value="personal">
-                <PersonalTab profile={displayUser} />
-              </TabsContent>
-              <TabsContent value="contact">
-                <ContactTab profile={displayUser} />
-              </TabsContent>
-              <TabsContent value="security">
-                <SecurityTab profile={displayUser} />
-              </TabsContent>
-            </Tabs>
-          )}
-        </CardContent>
-      </Card>
+          </section>
+          <div className="flex items-center justify-center gap-2 py-12 text-muted-foreground">
+            <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin" />
+            <span className="text-sm">Loading account…</span>
+          </div>
+        </>
+      ) : displayUser ? (
+        <>
+          <IdentityCard profile={displayUser} />
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            <div className="flex flex-col gap-4">
+              <PersonalContactSection profile={displayUser} />
+            </div>
+            <div className="flex flex-col gap-4">
+              <PasswordSection />
+            </div>
+          </div>
+        </>
+      ) : null}
     </PageShell>
   );
 }

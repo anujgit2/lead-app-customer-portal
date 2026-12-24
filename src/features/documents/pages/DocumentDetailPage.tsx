@@ -233,7 +233,7 @@ export function DocumentDetailPage() {
     <PageFrame>
       <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
         <Link
-          href="/documents"
+          href="/documents/dashboard/"
           className="rounded-sm transition-colors duration-200 hover:text-foreground hover:underline"
         >
           Documents

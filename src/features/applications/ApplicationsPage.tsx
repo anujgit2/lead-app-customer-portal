@@ -1,55 +1,33 @@
 "use client";
 
-import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useQuery, useQueries } from "@tanstack/react-query";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader, PageShell } from "@/components/PageShell";
 import { ApplicationsTable } from "@/features/applications/ApplicationsTable";
-import { ApplyLoanMenu } from "@/features/loan-application/ApplyLoanMenu";
+import { leadRows } from "@/features/applications/lead-rows";
 import { parseApiError } from "@/lib/api-error";
 import { applicationService, programNameCatalog } from "@/services/application.service";
-import { leadService, type LeadSummary } from "@/services/lead.service";
-import type { ApplicationStatus, LoanApplication } from "@/types";
-
-/** How a lead's status reads in the Applications table. Closed leads are left out. */
-const LEAD_ROW_STATUS: Partial<Record<string, ApplicationStatus>> = {
-  CREATED: "draft",
-  INVITED: "draft",
-  IN_PROGRESS: "draft",
-  INFO_REQUESTED: "draft",
-  SUBMITTED: "submitted",
-  UNDER_REVIEW: "under_review",
-  FORWARDED: "under_review",
-  REJECTED: "rejected",
-};
-
-/**
- * The leads the customer has accepted, as rows. A converted lead already appears as an application,
- * so it is not repeated here.
- */
-function leadRows(leads: LeadSummary[], programNames: Map<string, string>): LoanApplication[] {
-  return leads.flatMap((lead) => {
-    const status = LEAD_ROW_STATUS[lead.status];
-    if (!status) return [];
-    return [
-      {
-        id: lead.id,
-        applicationNumber: lead.accountId ?? `LEAD-${lead.id.slice(0, 8).toUpperCase()}`,
-        loanType: "",
-        programName: programNames.get(lead.programId),
-        loanAmount: 0,
-        status,
-        createdAt: lead.updatedAt,
-        updatedAt: lead.updatedAt,
-        userId: "",
-        programId: lead.programId,
-        href: `/leads/view/?id=${lead.id}`,
-      },
-    ];
-  });
-}
+import { leadService, takePendingInvite, type LeadDetail } from "@/services/lead.service";
 
 export function ApplicationsPage() {
+  const router = useRouter();
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const triedPending = useRef(false);
+
+  // An invite accepted before sign-in is completed here, once the customer is signed in.
+  useEffect(() => {
+    if (triedPending.current) return;
+    triedPending.current = true;
+    const token = takePendingInvite();
+    if (!token) return;
+    leadService
+      .acceptInvite(token)
+      .then(({ leadId }) => router.replace(`/leads/view/?id=${leadId}`))
+      .catch((err: unknown) => setInviteError(parseApiError(err).message));
+  }, [router]);
+
   const applicationsQuery = useQuery({
     queryKey: ["applications"],
     queryFn: () => applicationService.getApplications(),
@@ -62,6 +40,21 @@ export function ApplicationsPage() {
     queryKey: ["program-name-catalog"],
     queryFn: programNameCatalog,
   });
+  // Each lead's detail gives its company, requested amount, submitted date and agent. Same cache key as the lead page.
+  const leadDetailQueries = useQueries({
+    queries: (leadsQuery.data ?? []).map((lead) => ({
+      queryKey: ["customer-lead", lead.id],
+      queryFn: () => leadService.get(lead.id),
+    })),
+  });
+  const leadDetails = useMemo(() => {
+    const map = new Map<string, LeadDetail>();
+    (leadsQuery.data ?? []).forEach((lead, index) => {
+      const detail = leadDetailQueries[index]?.data;
+      if (detail) map.set(lead.id, detail);
+    });
+    return map;
+  }, [leadsQuery.data, leadDetailQueries]);
 
   const { data: applications, isLoading, isFetching, isError, error, refetch } = applicationsQuery;
   const apiError = isError ? parseApiError(error) : null;
@@ -69,9 +62,9 @@ export function ApplicationsPage() {
   const rows = useMemo(
     () => [
       ...(applications ?? []),
-      ...leadRows(leadsQuery.data ?? [], programNamesQuery.data ?? new Map<string, string>()),
+      ...leadRows(leadsQuery.data ?? [], programNamesQuery.data ?? new Map<string, string>(), leadDetails),
     ],
-    [applications, leadsQuery.data, programNamesQuery.data]
+    [applications, leadsQuery.data, programNamesQuery.data, leadDetails]
   );
 
   return (
@@ -79,8 +72,13 @@ export function ApplicationsPage() {
       <PageHeader
         title="Applications"
         description="All your loan applications"
-        actions={<ApplyLoanMenu label="New Application" compact={false} className="w-full sm:w-auto" />}
       />
+
+      {inviteError && (
+        <p role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700">
+          {inviteError}
+        </p>
+      )}
 
       {isError ? (
         <ErrorState

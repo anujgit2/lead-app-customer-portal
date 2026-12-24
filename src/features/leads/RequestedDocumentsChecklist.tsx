@@ -176,7 +176,7 @@ export function RequestedDocumentsChecklist({
           }}
           documentCode={pickingFor.documentCode}
           documentLabel={pickingFor.label.toLowerCase()}
-          onPick={async (document) => {
+          onPick={async ([document]) => {
             await attachFromDashboard(pickingFor, document);
           }}
         />

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { InvitationRegisterFlow } from "@/features/auth/InvitationRegisterFlow";
 import { SelfServeRegisterFlow } from "@/features/auth/SelfServeRegisterFlow";
-import { resolveRegisterEntry } from "@/features/auth/register-entry";
+import { resolveRegisterEntry, toIndianMobileDigits } from "@/features/auth/register-entry";
 import { invitationService } from "@/services/invitation.service";
 import { forgetPendingInvite, leadService, peekPendingInvite, peekPendingProgramLink } from "@/services/lead.service";
 import { userInvitationService } from "@/services/user-invitation.service";
@@ -43,6 +43,8 @@ export function RegisterPageClient() {
     () => null
   );
   const [leadInvitation, setLeadInvitation] = useState<{ token: string; email: string } | null>(null);
+  // Contact name and mobile from the lead, used only to pre-fill the form. The customer can still edit them.
+  const [leadPrefill, setLeadPrefill] = useState<{ fullName: string; mobile: string }>({ fullName: "", mobile: "" });
   const [leadInvitationResolved, setLeadInvitationResolved] = useState(false);
   const leadInvitationChecked = !pendingLeadToken || leadInvitationResolved;
   // A share link is read the same way. It needs no lookup: the customer types their own email.
@@ -100,6 +102,13 @@ export function RegisterPageClient() {
         if (cancelled) return;
         if (info.status === "PENDING" && info.invitedEmail && info.type === "LEAD") {
           setLeadInvitation({ token: pendingLeadToken, email: info.invitedEmail });
+          setLeadPrefill({
+            fullName: [info.contactFirstName, info.contactLastName]
+              .map((part) => part?.trim() ?? "")
+              .filter(Boolean)
+              .join(" "),
+            mobile: toIndianMobileDigits(info.invitedPhone),
+          });
         } else {
           forgetPendingInvite();
         }
@@ -219,7 +228,16 @@ export function RegisterPageClient() {
   }
 
   if (entry.kind === "lead-invitation") {
-    return <SelfServeRegisterFlow invitation={{ token: entry.token, email: entry.email }} />;
+    return (
+      <SelfServeRegisterFlow
+        invitation={{
+          token: entry.token,
+          email: entry.email,
+          fullName: leadPrefill.fullName,
+          mobile: leadPrefill.mobile,
+        }}
+      />
+    );
   }
 
   if (entry.kind === "program-link") {

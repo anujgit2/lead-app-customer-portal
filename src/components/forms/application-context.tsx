@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useRef } from "react";
 import type { StoredFileReference } from "@/types";
+import type { PortalDocument } from "@/features/documents/types";
 
 /**
  * Where a wizard's file fields send their files. Leads store files on the lead's own documents; applications
@@ -10,6 +11,8 @@ import type { StoredFileReference } from "@/types";
 export interface DocumentStorage {
   upload(file: File, documentType: string, signal: AbortSignal): Promise<Omit<StoredFileReference, "type">>;
   remove(fileId: string): Promise<void>;
+  /** Attaches a document already on the customer's dashboard to this slot. Only lead drafts offer it. */
+  attach?(document: PortalDocument, documentType: string): Promise<Omit<StoredFileReference, "type">>;
 }
 
 const DocumentStorageContext = createContext<DocumentStorage | null>(null);

@@ -48,8 +48,12 @@ interface FormWizardProps {
   programId?: string;
   applicationNumber?: string;
   backend?: WizardBackend;
-  /** Called after a successful submit or save-and-close. Defaults to the dashboard. */
+  /** Where file fields send their files when the backend has none. Applications pass the shared file store. */
+  documentStorage?: DocumentStorage;
+  /** Called after a successful save-and-close. Defaults to the dashboard. */
   onExit?: () => void;
+  /** Called after a successful submit instead of onExit, so the caller can show progress before leaving. */
+  onSubmitted?: () => void;
 }
 
 function isEmptyFormValue(value: unknown): boolean {
@@ -141,7 +145,9 @@ export function FormWizard({
   programId,
   applicationNumber,
   backend = applicationService,
+  documentStorage,
   onExit,
+  onSubmitted,
 }: FormWizardProps) {
   const router = useRouter();
   const exit = onExit ?? (() => router.push("/dashboard"));
@@ -378,7 +384,8 @@ export function FormWizard({
       });
       queryClient.invalidateQueries({ queryKey: ["applications"] });
       toast.success("Application submitted successfully!");
-      exit();
+      if (onSubmitted) onSubmitted();
+      else exit();
     } catch (err) {
       showApiValidationErrors(parseApiError(err));
     } finally {
@@ -412,7 +419,7 @@ export function FormWizard({
     <WizardAnswersProvider value={stepData}>
     <WizardContinueProvider onContinue={handleNext}>
     <ApplicationIdProvider applicationId={draftId}>
-    <DocumentStorageProvider storage={backend?.documentStorage ?? null}>
+    <DocumentStorageProvider storage={backend?.documentStorage ?? documentStorage ?? null}>
     <div className="mx-auto flex w-full max-w-[880px] flex-col gap-5 px-4 pb-10 pt-6 sm:px-6">
       <section
         aria-label="Application progress"
