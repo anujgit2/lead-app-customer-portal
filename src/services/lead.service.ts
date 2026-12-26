@@ -132,12 +132,12 @@ export async function openLeadDocument(item: DocumentItem, mode: "download" | "v
 
 export const leadService = {
   async list(): Promise<LeadSummary[]> {
-    const { data } = await apiClient.get<LeadSummary[]>("/api/customer/leads");
+    const { data } = await apiClient.get<LeadSummary[]>("/api/applications", { params: { phase: "LEAD" } });
     return data;
   },
 
   async get(leadId: string): Promise<LeadDetail> {
-    const { data } = await apiClient.get<LeadDetail>(`/api/customer/leads/${encodeURIComponent(leadId)}`);
+    const { data } = await apiClient.get<LeadDetail>(`/api/applications/${encodeURIComponent(leadId)}`);
     return data;
   },
 
@@ -149,7 +149,7 @@ export const leadService = {
     const createNew = options.createNew ? "&createNew=true" : "";
     try {
       const { data } = await apiClient.post<{ leadId: string }>(
-        `/api/customer/leads/start?programId=${encodeURIComponent(programId)}${createNew}`
+        `/api/applications/start?programId=${encodeURIComponent(programId)}${createNew}`
       );
       return data.leadId;
     } catch (error) {
@@ -160,7 +160,7 @@ export const leadService = {
   },
 
   async saveProperties(leadId: string, properties: ApplicationProperty[]): Promise<void> {
-    await apiClient.put(`/api/customer/leads/${encodeURIComponent(leadId)}/properties`, properties);
+    await apiClient.put(`/api/applications/${encodeURIComponent(leadId)}/properties`, properties);
   },
 
   /**
@@ -181,7 +181,7 @@ export const leadService = {
     let lead: LeadDetail;
     try {
       const { data } = await apiClient.post<LeadDetail>(
-        `/api/customer/leads/${encodeURIComponent(leadId)}/documents`,
+        `/api/applications/${encodeURIComponent(leadId)}/documents`,
         formData,
         {
           timeout: 120_000,
@@ -230,7 +230,7 @@ export const leadService = {
     let lead: LeadDetail;
     try {
       const { data } = await apiClient.post<LeadDetail>(
-        `/api/customer/leads/${encodeURIComponent(leadId)}/documents/attach`,
+        `/api/applications/${encodeURIComponent(leadId)}/documents/attach`,
         { documentType, documentId: document.id, versionNo: document.latestVersion },
       );
       lead = data;
@@ -261,7 +261,7 @@ export const leadService = {
   async removeDocument(leadId: string, fileId: string): Promise<void> {
     try {
       await apiClient.delete(
-        `/api/customer/leads/${encodeURIComponent(leadId)}/documents/${encodeURIComponent(fileId)}`,
+        `/api/applications/${encodeURIComponent(leadId)}/documents/${encodeURIComponent(fileId)}`,
       );
     } catch (error) {
       throw parseApiError(error);
@@ -279,7 +279,7 @@ export const leadService = {
     formData.append("file", file);
     try {
       await apiClient.post(
-        `/api/customer/leads/${encodeURIComponent(leadId)}/requested-documents/${encodeURIComponent(documentCode)}/upload`,
+        `/api/applications/${encodeURIComponent(leadId)}/requested-documents/${encodeURIComponent(documentCode)}/upload`,
         formData,
         {
           timeout: 120_000,
@@ -305,7 +305,7 @@ export const leadService = {
   ): Promise<void> {
     try {
       await apiClient.post(
-        `/api/customer/leads/${encodeURIComponent(leadId)}/requested-documents/${encodeURIComponent(documentCode)}/attach`,
+        `/api/applications/${encodeURIComponent(leadId)}/requested-documents/${encodeURIComponent(documentCode)}/attach`,
         { documentId, versionNo },
       );
     } catch (error) {
@@ -314,7 +314,7 @@ export const leadService = {
   },
 
   async submit(leadId: string): Promise<void> {
-    await apiClient.post(`/api/customer/leads/${encodeURIComponent(leadId)}/submit`);
+    await apiClient.post(`/api/applications/${encodeURIComponent(leadId)}/submit`);
   },
 
   /** Public. The program name behind a share link. Throws the same error for any unusable link. */
