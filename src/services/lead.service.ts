@@ -52,6 +52,8 @@ export interface LeadDetail {
   /** Public 8-character lead account ID. */
   accountId?: string | null;
   status: string;
+  /** LEAD until the partner converts the lead, then APPLICATION. */
+  phase?: string | null;
   programId: string;
   programVersionId: string;
   currentRound: number;

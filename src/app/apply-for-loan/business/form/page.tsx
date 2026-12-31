@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useMemo, useRef, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -327,6 +327,18 @@ function LeadForm() {
     enabled: leadId !== "",
     retry: 1,
   });
+
+  // A converted lead is an application. Its response has no lead configuration, so this form has nothing to
+  // render and would wait forever. Send it to the application page instead.
+  const converted = !!lead.data && (lead.data.phase !== undefined && lead.data.phase !== null
+    ? lead.data.phase !== "LEAD"
+    : !lead.data.configuration);
+  useEffect(() => {
+    if (!converted || !lead.data) return;
+    const params = new URLSearchParams({ id: lead.data.id });
+    if (lead.data.programId) params.set("programId", lead.data.programId);
+    router.replace(`/loan-application/resume?${params.toString()}`);
+  }, [converted, lead.data, router]);
 
   const product = useMemo<LoanProduct | null>(() => {
     if (!lead.data) return null;
