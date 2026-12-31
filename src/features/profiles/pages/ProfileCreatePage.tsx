@@ -52,11 +52,11 @@ const typeCardClass =
 export function ProfileCreatePage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const queryProgramType = searchParams?.get("programType")?.trim() ?? "";
+  const queryLineCode = searchParams?.get("lineCode")?.trim() ?? "";
   const queryType = profileTypeFromQuery(searchParams?.get("type") ?? null);
   const returnTo = safeInternalPath(searchParams?.get("returnTo") ?? null);
   const requestedProgramId =
-    queryProgramType || queryType ? searchParams?.get("programId")?.trim() ?? "" : "";
+    queryLineCode || queryType ? searchParams?.get("programId")?.trim() ?? "" : "";
   const profilePrograms = useProfilePrograms();
   const listedProgram = requestedProgramId
     ? profilePrograms.data?.find(
@@ -69,16 +69,16 @@ export function ProfileCreatePage() {
       ? {
           id: requestedProgramId,
           programCode: requestedProgramId,
-          name: queryProgramType || "Profile",
-          programType: queryProgramType || undefined,
-          programCategory: "PROFILE",
+          name: queryLineCode || "Profile",
+          lineCode: queryLineCode || undefined,
+          purpose: "PROFILE",
+          profileSubject: queryType === "BUSINESS" ? "BUSINESS" : queryType === "INDIVIDUAL" ? "PERSON" : undefined,
           status: "PUBLISHED",
         }
       : undefined);
   const programUnavailable = false;
-  const queryProgramProfileType =
-    queryProgramType.toUpperCase().includes("BUSINESS") ? "BUSINESS" : queryProgramType ? "INDIVIDUAL" : null;
-  const type = queryType ?? (program ? profileTypeForProgram(program) : queryProgramProfileType);
+  // The type comes from the link (newProfileHref sets it) or from the listed program. Never from the type's name.
+  const type = queryType ?? (program ? profileTypeForProgram(program) : null);
   // Without a programId in the URL, fall back to the listed program of the same type.
   const formProgram =
     program ?? profilePrograms.data?.find((item) => type !== null && profileTypeForProgram(item) === type);

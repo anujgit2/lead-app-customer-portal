@@ -99,7 +99,7 @@ function updatedTime(value?: string): number {
 }
 
 function applicationTitle(app: LoanApplication): string {
-  return app.applicationNumber || "Draft";
+  return app.accountId || app.applicationNumber || "Draft";
 }
 
 function programLabel(app: LoanApplication): string {
@@ -199,13 +199,19 @@ export function DashboardPage() {
   const documentsQuery = useDocuments({});
 
   // Leads the customer has accepted that are not converted yet. They show with applications, as on the Applications page.
-  const applications = useMemo(
-    () => [
+  // A lead can share its id with an application it became, so keep the first row per id (applications come first).
+  const applications = useMemo(() => {
+    const merged = [
       ...(applicationsQuery.data ?? []),
       ...leadRows(leadsQuery.data ?? [], programNamesQuery.data ?? new Map<string, string>()),
-    ],
-    [applicationsQuery.data, leadsQuery.data, programNamesQuery.data]
-  );
+    ];
+    const seen = new Set<string>();
+    return merged.filter((app) => {
+      if (seen.has(app.id)) return false;
+      seen.add(app.id);
+      return true;
+    });
+  }, [applicationsQuery.data, leadsQuery.data, programNamesQuery.data]);
   const documents = documentsQuery.data ?? [];
   const profiles = profilesQuery.data?.content ?? [];
 
@@ -513,7 +519,7 @@ export function DashboardPage() {
                 </Link>
               </li>
               <li>
-                <Link href="/profiles" className={railItemClass}>
+                <Link href="/profiles" prefetch={false} className={railItemClass}>
                   <RailIcon tone="tone-info" icon={Users} />
                   <RailCopy
                     title="Profiles"

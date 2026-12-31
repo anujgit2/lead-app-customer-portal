@@ -47,6 +47,7 @@ function buildSignupSchema(splitNames: boolean) {
       password: z
         .string()
         .min(8, "Use at least 8 characters.")
+        .regex(/[a-z]/, "Include one lowercase letter.")
         .regex(/[A-Z]/, "Include one uppercase letter.")
         .regex(/[0-9]/, "Include one number.")
         .regex(/[^A-Za-z0-9]/, "Include one special character."),

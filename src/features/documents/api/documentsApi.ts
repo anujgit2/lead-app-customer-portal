@@ -1,14 +1,11 @@
-import { isAxiosError, type AxiosRequestConfig, type AxiosResponse } from "axios";
+import { isAxiosError, type AxiosResponse } from "axios";
 import { parseApiError } from "@/lib/api-error";
 import apiClient from "@/lib/axios";
-import type { DocumentProfileRelation } from "@/types";
 import type {
   ActivityPage,
   CreateShareBody,
   DocumentHistoryEvent,
   CreateShareResult,
-  DigiLockerConnection,
-  DigiLockerDocument,
   DocumentDetail,
   DocumentFilters,
   DocumentType,
@@ -23,8 +20,6 @@ import {
   normalizeActivityPage,
   normalizeDocumentHistory,
   normalizeCreateShareResult,
-  normalizeDigiLockerConnection,
-  normalizeDigiLockerDocuments,
   normalizeDocumentDetail,
   normalizeDocumentList,
   normalizeDocumentTypes,
@@ -80,23 +75,6 @@ export async function previewVersion(body: PreviewVersionInput): Promise<Version
     ...(body.documentId ? { documentId: body.documentId } : {}),
   });
   return normalizeVersionPreview(response.data);
-}
-
-export async function linkDocumentProfile(
-  documentId: string,
-  profileId: string,
-  relation: DocumentProfileRelation
-): Promise<void> {
-  await apiClient.post(`/api/documents/${encodeURIComponent(documentId)}/profiles`, {
-    profileId,
-    relation,
-  });
-}
-
-export async function unlinkDocumentProfile(documentId: string, profileId: string): Promise<void> {
-  await apiClient.delete(
-    `/api/documents/${encodeURIComponent(documentId)}/profiles/${encodeURIComponent(profileId)}`
-  );
 }
 
 /** The document is still used by a lead, an application or a share. `references` lists each use. */
@@ -252,32 +230,6 @@ export async function revokeShare(id: string, shareId: string): Promise<void> {
   await apiClient.delete(
     `/api/documents/${encodeURIComponent(id)}/shares/${encodeURIComponent(shareId)}`
   );
-}
-
-export async function getDigiLockerConnection(returnUrl: string): Promise<DigiLockerConnection> {
-  try {
-    const response = await apiClient.get("/api/integrations/digilocker/connection", {
-      params: { returnUrl },
-    });
-    return normalizeDigiLockerConnection(response.data);
-  } catch (error) {
-    if (parseApiError(error).status === 404) return { connected: false };
-    throw error;
-  }
-}
-
-export async function getDigiLockerAuthorizationUrl(returnUrl: string): Promise<string> {
-  const config: AxiosRequestConfig = {
-    params: { returnUrl },
-  };
-  const response = await apiClient.get("/api/integrations/digilocker/connect", config);
-  const connection = normalizeDigiLockerConnection(response.data);
-  return connection.authorizationUrl ?? "";
-}
-
-export async function listDigiLockerDocuments(): Promise<DigiLockerDocument[]> {
-  const response = await apiClient.get("/api/integrations/digilocker/documents");
-  return normalizeDigiLockerDocuments(response.data);
 }
 
 export async function importDocument(input: ImportDocumentInput, idemKey: string): Promise<void> {

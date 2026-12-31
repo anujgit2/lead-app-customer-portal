@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/table";
 import { parseApiError } from "@/lib/api-error";
 import { formatDate } from "@/lib/utils";
+import { linkTo, linkVersion } from "@/features/profiles/utils/profile-links";
 import { applicationService } from "@/services/application.service";
 import { programService, programsInCategory, tenantProgramsQueryKey } from "@/services/program.service";
 import type { CustomerProfileDetail } from "@/types";
@@ -40,7 +41,7 @@ export function ProfileApplicationsTab({ profile }: ProfileApplicationsTabProps)
     queryKey: ["applications"],
     queryFn: () => applicationService.getApplications(),
   });
-  const linked = (applications.data ?? []).filter((item) => item.customerProfileId === profile.id);
+  const linked = (applications.data ?? []).filter((item) => linkTo(item, profile.id));
 
   const empty = !applications.isLoading && !applications.isError && linked.length === 0;
 
@@ -125,8 +126,8 @@ export function ProfileApplicationsTab({ profile }: ProfileApplicationsTabProps)
                           <span className="block truncate font-semibold leading-[18px]">{title}</span>
                           <span className="block truncate font-mono text-xs leading-4 text-muted-foreground">
                             {application.programName || application.loanType}
-                            {application.customerProfileVersionNo
-                              ? ` · v${application.customerProfileVersionNo}`
+                            {linkVersion(application, profile.id)
+                              ? ` · v${linkVersion(application, profile.id)}`
                               : ""}
                           </span>
                         </div>

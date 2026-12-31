@@ -233,7 +233,6 @@ export function ApplicationViewScreen({
                 <DocumentsList
                   applicationId={application.id}
                   documents={documents}
-                  version={application.version}
                   specs={documentSpecs}
                   open={leadDocuments?.open}
                 />

@@ -268,18 +268,6 @@ export const authService = {
     }
   },
 
-  /** Signed-in password change. Endpoint shape is assumed; confirm it against the accounts API. */
-  async changePassword(data: { currentPassword: string; newPassword: string }): Promise<void> {
-    try {
-      await apiClient.post("/auth/password/change", {
-        currentPassword: data.currentPassword,
-        newPassword: data.newPassword,
-      });
-    } catch (error) {
-      throw parseApiError(error);
-    }
-  },
-
   async resetPassword(data: {
     identifier: string;
     otp: string;

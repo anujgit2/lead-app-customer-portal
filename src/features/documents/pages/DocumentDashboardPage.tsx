@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, FileImage, FileSpreadsheet, FileText, FolderOpen, Upload } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
@@ -16,7 +15,6 @@ import { useDocument, useDocumentHistory, useDocumentTypes, useDocuments } from 
 import type { DocumentDetail, PortalDocument } from "../types";
 import { UploadDialog } from "../components/UploadDialog";
 import { UPLOAD_RULE_TEXT } from "../utils/constants";
-import { ImportDialog } from "../components/ImportDialog";
 import { SelectionPanel } from "../components/SelectionPanel";
 import { ConsentSharingPanel } from "../components/ConsentSharingPanel";
 import { categoryKey, categoryLabel, formatDisplayDateTime, historyEventLabel } from "../utils/format";
@@ -386,20 +384,12 @@ export function DocumentDashboardPage() {
   const [panelTab, setPanelTab] = useState<PanelTab>("details");
   const [uploadOpen, setUploadOpen] = useState(false);
   const [view, setView] = useState<DashboardView>("documents");
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  // DigiLocker returns here with ?import=digilocker; open the import dialog once, then clear the flag from the URL.
-  const importRequested = searchParams.get("import") === "digilocker";
-  const [importOpen, setImportOpen] = useState(importRequested);
-
-  useEffect(() => {
-    if (!importRequested) return;
-    router.replace("/documents/dashboard/");
-  }, [importRequested, router]);
-
-  if (importRequested && !importOpen) setImportOpen(true);
-
   const counts = useMemo(() => countByTile(all, tiles), [all, tiles]);
+  // Only categories with an uploaded document get a button. The selected one stays so the page never loses its place.
+  const shownTiles = useMemo(
+    () => tiles.filter((tile) => (counts[tile.id] ?? 0) > 0 || tile.id === activeTile),
+    [tiles, counts, activeTile]
+  );
   const tileDocuments = useMemo(
     () => (activeTile === null ? all : all.filter((document) => tileIdFor(document) === activeTile)),
     [all, activeTile]
@@ -486,7 +476,7 @@ export function DocumentDashboardPage() {
 
       {view === "documents" ? (
       <>
-      <TileScroller label="Document categories" count={tiles.length + 1}>
+      <TileScroller label="Document categories" count={shownTiles.length + 1}>
         <CategoryTile
           label="All"
           count={all.length}
@@ -497,7 +487,7 @@ export function DocumentDashboardPage() {
             setPage(0);
           }}
         />
-        {tiles.map((tile) => (
+        {shownTiles.map((tile) => (
           <CategoryTile
             key={tile.id}
             label={tile.label}
@@ -740,14 +730,6 @@ export function DocumentDashboardPage() {
         onOpenChange={setUploadOpen}
         initialCategory={activeTile ?? undefined}
         initialTypeId={typeFilter !== "ALL" ? typeFilter : undefined}
-      />
-      <ImportDialog
-        open={importOpen}
-        onOpenChange={setImportOpen}
-        onUploadInstead={() => {
-          setImportOpen(false);
-          setUploadOpen(true);
-        }}
       />
     </PageShell>
   );

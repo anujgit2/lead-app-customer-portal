@@ -11,7 +11,6 @@ import { programService } from "@/services/program.service";
 import { ongoingApplicationsService, type OngoingApplicationItem } from "@/services/ongoing-applications.service";
 
 export const BUSINESS_LOAN_HREF = "/apply-for-loan/business/";
-const BUSINESS_PROGRAM_CODE = "business_loan_customer";
 
 /**
  * Entry point for "Business Loan". If the customer has ongoing business applications, lists them with View,
@@ -35,7 +34,7 @@ export function useBusinessLoanEntry() {
   const open = useCallback(async () => {
     setOpening(true);
     try {
-      const program = await programService.resolveProgram(BUSINESS_PROGRAM_CODE);
+      const program = await programService.resolveBusinessLoanProgram();
       const items = await queryClient.fetchQuery({
         queryKey: ["ongoing-applications", program.id],
         queryFn: () => ongoingApplicationsService.list(program.id),

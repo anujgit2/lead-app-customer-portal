@@ -18,6 +18,7 @@ import type {
   FormSection,
   FormTemplate,
   StoredFileReference,
+  ProfileLink,
 } from "@/types";
 import { MOCK_APPLICATIONS, MOCK_SUMMARY, LOAN_FORM_TEMPLATES } from "./mock-data";
 import { fetchTenantPrograms, programService } from "./program.service";
@@ -39,7 +40,6 @@ import {
 } from "@/utils/field-transform";
 import { normalizeApplicationFormData } from "@/utils/prefill-mapper";
 import { consentValueForForm, shouldPersistConsent, toClientConsentValue } from "@/utils/consent";
-import type { PortalDocument } from "@/features/documents/types";
 
 function toCamelCase(value: string): string {
   return value.toLowerCase().replace(/[_-]+([a-z0-9])/g, (_, c: string) => c.toUpperCase());
@@ -514,6 +514,8 @@ interface BackendApplication {
   };
   formDefinitionId: string;
   applicationNumber: string;
+  /** The 8-character public account id shown in the portals. */
+  accountId?: string | null;
   formData?: Record<string, unknown>;
   properties?: ApplicationProperty[];
   status: string;
@@ -521,8 +523,11 @@ interface BackendApplication {
   updatedAt: string;
   submittedAt?: string;
   tenantId?: string;
-  customerProfileId?: string;
-  customerProfileVersionNo?: number;
+  profileLinks?: ProfileLink[];
+  /** Set on list rows, which carry no property values. */
+  companyName?: string | null;
+  loanAmount?: number | null;
+  phase?: string;
   memoFileId?: string | null;
   memoStatus?: string | null;
   memoGeneratedAt?: string | null;
@@ -616,15 +621,18 @@ function mapApplication(app: BackendApplication, loanType?: string): LoanApplica
 
   const programName = resolveLoanType(app, loanType);
   // The business name is the company on the application's forms. A converted application keeps it in its properties.
-  const companyName = findCompanyName(formData) ?? findCompanyName(app.properties) ?? undefined;
+  // The list row carries the company and amount directly; a full case carries them in its values.
+  const companyName =
+    findCompanyName(formData) ?? findCompanyName(app.properties) ?? app.companyName ?? undefined;
   return {
     id: app.id,
     version: typeof app.version === "number" ? app.version : undefined,
     applicationNumber: app.applicationNumber,
+    accountId: app.accountId || undefined,
     loanType: programName,
     programName,
     companyName,
-    loanAmount: readLoanAmount(formData, app.properties),
+    loanAmount: readLoanAmount(formData, app.properties) || Number(app.loanAmount) || 0,
     status: mapStatus(app.status),
     createdAt: app.createdAt,
     updatedAt: app.updatedAt,
@@ -634,11 +642,9 @@ function mapApplication(app: BackendApplication, loanType?: string): LoanApplica
     properties: app.properties,
     programId: app.programId ?? app.program?.id,
     programCode,
-    ...(typeof app.customerProfileId === "string" && app.customerProfileId
-      ? { customerProfileId: app.customerProfileId }
-      : {}),
-    ...(typeof app.customerProfileVersionNo === "number" && Number.isFinite(app.customerProfileVersionNo)
-      ? { customerProfileVersionNo: app.customerProfileVersionNo }
+    ...(typeof app.phase === "string" && app.phase ? { phase: app.phase.toUpperCase() } : {}),
+    ...(Array.isArray(app.profileLinks) && app.profileLinks.length > 0
+      ? { profileLinks: app.profileLinks }
       : {}),
     ...(typeof app.memoFileId === "string" && app.memoFileId ? { memoFileId: app.memoFileId } : {}),
     ...(mapMemoStatus(app.memoStatus) ? { memoStatus: mapMemoStatus(app.memoStatus) } : {}),
@@ -679,24 +685,6 @@ function shouldUseMockFallback(error: unknown): boolean {
   return !apiError.status || apiError.status >= 500 || apiError.status === 0;
 }
 
-
-/** Links a dashboard document version to a requested item on the application. */
-async function attachRequestedDocument(
-  applicationId: string,
-  item: DocumentItem,
-  documentId: string,
-  versionNo: number,
-  expectedVersion?: number,
-): Promise<void> {
-  try {
-    await apiClient.post(
-      `/api/applications/${encodeURIComponent(applicationId)}/documents/${encodeURIComponent(item.id)}/upload`,
-      { documentId, versionNo, expectedVersion },
-    );
-  } catch (error) {
-    throw parseApiError(error);
-  }
-}
 
 /** The catalogue category and sub-category for a requested document code. Unknown codes go to Other. */
 async function requestedDocumentType(code: string): Promise<{ category: string; code: string }> {
@@ -785,49 +773,6 @@ export const applicationService = {
   },
 
   /**
-   * Uploads the file for a document the partner asked for, or uploads it again after a rejection. The file is stored on
-   * the customer's document dashboard first, then that version is linked to the requested entry.
-   */
-  async uploadRequestedDocument(applicationId: string, item: DocumentItem, file: File, expectedVersion?: number): Promise<void> {
-    const problem = validateUploadFile(file);
-    if (problem) throw new Error(problem);
-    const type = await requestedDocumentType(item.type);
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("category", type.category);
-    formData.append("subcategory", type.code);
-    let stored: { documentId: string; versionNo: number };
-    try {
-      const { data } = await apiClient.post<{ documentId: string; versionNo: number }>("/api/documents", formData, {
-        headers: { "Idempotency-Key": newIdempotencyKey() },
-        timeout: 120_000,
-        transformRequest: [
-          (body: FormData, headers) => {
-            if (headers && typeof headers.delete === "function") headers.delete("Content-Type");
-            return body;
-          },
-        ],
-      });
-      stored = data;
-    } catch (error) {
-      throw parseApiError(error);
-    }
-    await attachRequestedDocument(applicationId, item, stored.documentId, stored.versionNo, expectedVersion);
-  },
-
-  /**
-   * Attaches a document already on the customer's dashboard to one of the draft's document slots. Nothing is uploaded
-   * again: the draft keeps a link to the dashboard file.
-   */
-  async attachDraftDocument(
-    applicationId: string,
-    documentType: string,
-    document: PortalDocument,
-  ): Promise<Omit<StoredFileReference, "type">> {
-    return attachDraftVersion(applicationId, documentType, document.id, document.latestVersion);
-  },
-
-  /**
    * Stores a file on the customer's documents dashboard, then links that version to one of the draft's document slots.
    * The draft keeps only the reference; the file itself lives on the dashboard.
    */
@@ -862,17 +807,6 @@ export const applicationService = {
       throw parseApiError(error);
     }
     return attachDraftVersion(applicationId, documentType, stored.documentId, stored.versionNo);
-  },
-
-  /** Attaches a version already on the customer's dashboard to a requested item. No file is uploaded again. */
-  async linkRequestedDocument(
-    applicationId: string,
-    item: DocumentItem,
-    documentId: string,
-    versionNo: number,
-    expectedVersion?: number,
-  ): Promise<void> {
-    await attachRequestedDocument(applicationId, item, documentId, versionNo, expectedVersion);
   },
 
   /** Every document on the application that this customer may see: their uploads, lead files and open requests. */
@@ -939,10 +873,14 @@ export const applicationService = {
     }
   },
 
-  async getLoanProductByProgramId(programId: string): Promise<LoanProduct> {
+  /**
+   * The program's forms for one phase (LEAD or APPLICATION, default APPLICATION). A form without `phases` shows in every phase.
+   * Every form stays in viewTemplates for the read-only view.
+   */
+  async getLoanProductByProgramId(programId: string, phase: string = "APPLICATION"): Promise<LoanProduct> {
     const product = await programService.getProgramConfig(programId);
-    // The wizard shows the forms of the application phase. Every form stays in viewTemplates for the read-only view.
-    const inPhase = (template: FormTemplate) => !template.phases || template.phases.includes("APPLICATION");
+    const wanted = phase.toUpperCase();
+    const inPhase = (template: FormTemplate) => !template.phases || template.phases.includes(wanted);
     return {
       ...product,
       templates: product.templates.filter(inPhase),

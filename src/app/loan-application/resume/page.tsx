@@ -1,7 +1,7 @@
 "use client";
 
-import React, { Suspense, useMemo } from "react";
-import { useSearchParams } from "next/navigation";
+import React, { Suspense, useEffect, useMemo } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { FormWizard } from "@/features/loan-application/FormWizard";
 import { ApplicationViewScreen } from "@/features/loan-application/ApplicationViewScreen";
@@ -24,6 +24,7 @@ function LoadingState() {
 }
 
 function ResumeContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const applicationId = searchParams.get("id") ?? "";
   const programIdParam = searchParams.get("programId") ?? "";
@@ -43,6 +44,14 @@ function ResumeContent() {
 
   const productLookup =
     application?.programId || programIdParam || application?.programCode || programCode || "";
+  const isLead = application?.phase === "LEAD";
+  // A converted application shows the APPLICATION forms.
+  const casePhase = application?.phase ?? "APPLICATION";
+
+  // A lead is handled on the lead page, which continues in the business form while it is still being filled in.
+  useEffect(() => {
+    if (isLead && applicationId) router.replace(`/leads/view/?id=${encodeURIComponent(applicationId)}`);
+  }, [isLead, applicationId, router]);
 
   const {
     data: product,
@@ -50,9 +59,10 @@ function ResumeContent() {
     isError: productError,
     error: productQueryError,
   } = useQuery({
-    queryKey: ["loan-product", applicationId, productLookup],
-    queryFn: () => applicationService.getLoanProductByProgramId(productLookup),
-    enabled: !!application && !!productLookup,
+    queryKey: ["loan-product", applicationId, productLookup, casePhase],
+    queryFn: () => applicationService.getLoanProductByProgramId(productLookup, casePhase),
+    // A lead has its own page and flow, so its application forms are not loaded here.
+    enabled: !!application && !!productLookup && application.phase !== "LEAD",
   });
 
   const initialFormData = useMemo(
@@ -70,7 +80,6 @@ function ResumeContent() {
       upload: (file, documentType, signal) =>
         applicationService.uploadDraftDocument(applicationId, documentType, file, signal),
       remove: () => Promise.resolve(),
-      attach: (document, documentType) => applicationService.attachDraftDocument(applicationId, documentType, document),
     }),
     [applicationId]
   );
@@ -99,6 +108,10 @@ function ResumeContent() {
         />
       </PageShell>
     );
+  }
+
+  if (isLead) {
+    return <LoadingState />;
   }
 
   if (appLoading || productLoading || !product || !application) {

@@ -2,7 +2,7 @@
 
 import React, { useRef, useState, useCallback, useEffect } from "react";
 import type { DraftApplication, FormTemplate, LoanProduct, FormData, WizardStepStatus } from "@/types";
-import { findCompanyName, findField, programTypeLabel } from "@/utils/form-data-lookup";
+import { findCompanyName, findField, lineLabel } from "@/utils/form-data-lookup";
 import { formatCurrency } from "@/lib/utils";
 import { WizardProgress } from "./WizardProgress";
 import { WizardStep, type WizardStepHandle } from "./WizardStep";
@@ -433,7 +433,7 @@ export function FormWizard({
       >
         <StepperRecordHeader
           title={companyName ?? product.name}
-          subtitle={programTypeLabel(product.programType)}
+          subtitle={lineLabel(product.lineCode)}
           applicationNumber={accountId}
           requestedAmount={requestedAmount}
           savedLabel={savedLabel}

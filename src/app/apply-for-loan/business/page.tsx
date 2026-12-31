@@ -21,8 +21,6 @@ import { BUSINESS_LOAN_LEAD_STORAGE_KEY, leadService } from "@/services/lead.ser
 import { OngoingApplicationError } from "@/services/customer-start";
 import { BusinessLoanOverview, buildOverview } from "@/features/business-loan/BusinessLoanOverview";
 
-/** The program the business loan page reads its fields and documents from. */
-const BUSINESS_PROGRAM_CODE = "business_loan_customer";
 
 
 function openFormFor(leadId: string) {
@@ -37,8 +35,12 @@ export default function BusinessLoanPage() {
   const router = useRouter();
 
   const product = useQuery({
-    queryKey: ["apply-for-loan", "business", BUSINESS_PROGRAM_CODE],
-    queryFn: () => programService.getProgramConfig(BUSINESS_PROGRAM_CODE),
+    queryKey: ["apply-for-loan", "business"],
+    queryFn: async () => {
+      // The page reads its fields and documents from the business loan program the customer can start.
+      const program = await programService.resolveBusinessLoanProgram();
+      return programService.getProgramConfig(program.programCode);
+    },
     retry: 1,
   });
 
@@ -46,7 +48,7 @@ export default function BusinessLoanPage() {
   // application is already ongoing, so the browser does not reuse a stored id.
   const start = useMutation({
     mutationFn: async (createNew: boolean) => {
-      const program = await programService.resolveProgram(BUSINESS_PROGRAM_CODE);
+      const program = await programService.resolveBusinessLoanProgram();
       return leadService.startForProgram(program.id, { createNew });
     },
     onSuccess: (leadId) => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Download,
@@ -9,11 +9,9 @@ import {
   Files,
   Loader2,
   MoreHorizontal,
-  Search,
   Share2,
   Upload,
 } from "lucide-react";
-import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,30 +22,16 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { TableSkeletonRows } from "@/components/TableSkeleton";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
 } from "@/components/ui/select";
 import { FilePreviewDialog } from "@/features/documents/components/FilePreviewDialog";
 import { ShareDialog } from "@/features/documents/components/ShareDialog";
 import { UploadDialog, type LockedUpload } from "@/features/documents/components/UploadDialog";
 import { useDocuments } from "@/features/documents/api/queries";
-import { useLinkDocumentProfile } from "@/features/documents/api/queries";
-import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useFileDownload } from "@/features/documents/hooks/useFileDownload";
 import { categoryKey, categoryLabel } from "@/features/documents/utils/format";
 import type { PortalDocument } from "@/features/documents/types";
@@ -86,7 +70,6 @@ export function ProfileDocumentsTab({ profile }: ProfileDocumentsTabProps) {
   const [relation, setRelation] = useState<"ALL" | DocumentProfileRelation>("ALL");
   const [uploadOpen, setUploadOpen] = useState(false);
   const [lockedUpload, setLockedUpload] = useState<LockedUpload | null>(null);
-  const [linkOpen, setLinkOpen] = useState(false);
   const [previewTarget, setPreviewTarget] = useState<PortalDocument | null>(null);
   const [shareTarget, setShareTarget] = useState<PortalDocument | null>(null);
   const { download, pendingKey } = useFileDownload();
@@ -128,9 +111,6 @@ export function ProfileDocumentsTab({ profile }: ProfileDocumentsTabProps) {
               </button>
             ))}
           </div>
-          <Button type="button" variant="outline" size="sm" onClick={() => setLinkOpen(true)}>
-            Link existing
-          </Button>
           <Button
             type="button"
             variant="secondary"
@@ -364,100 +344,6 @@ export function ProfileDocumentsTab({ profile }: ProfileDocumentsTabProps) {
             : []
         }
       />
-      {linkOpen ? <LinkExistingDialog profileId={profile.id} onOpenChange={setLinkOpen} /> : null}
     </div>
-  );
-}
-
-function LinkExistingDialog({
-  profileId,
-  onOpenChange,
-}: {
-  profileId: string;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const [search, setSearch] = useState("");
-  const [relation, setRelation] = useState<DocumentProfileRelation>("RELATED_TO");
-  const [documentId, setDocumentId] = useState("");
-  const query = useDebouncedValue(search, 300).trim();
-  const filters = useMemo(() => ({ ...(query ? { q: query } : {}) }), [query]);
-  const documents = useDocuments(filters);
-  const link = useLinkDocumentProfile();
-
-  return (
-    <Dialog open onOpenChange={(next) => !link.isPending && onOpenChange(next)}>
-      <DialogContent className="max-h-[min(90vh,720px)] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="tracking-tight text-foreground">Link an existing document</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="existing-relation">Relation</Label>
-            <Select value={relation} onValueChange={(value) => setRelation(value as DocumentProfileRelation)}>
-              <SelectTrigger id="existing-relation" className="h-11">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="RELATED_TO">Related to</SelectItem>
-                <SelectItem value="FOR">For</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <Input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search documents"
-            aria-label="Search documents"
-            startAdornment={<Search className="h-4 w-4" />}
-            className="h-11"
-          />
-          {documents.isError ? (
-            <p className="text-sm text-destructive" role="alert">
-              {parseApiError(documents.error).message}
-            </p>
-          ) : null}
-          <ul className="max-h-64 space-y-2 overflow-y-auto">
-            {(documents.data ?? []).map((document) => (
-              <li key={document.id}>
-                <button
-                  type="button"
-                  aria-pressed={documentId === document.id}
-                  onClick={() => setDocumentId(document.id)}
-                  className="w-full rounded-lg border border-border px-3 py-2 text-left text-sm transition-all duration-200 ease-out hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary aria-pressed:bg-primary/5"
-                >
-                  <span className="font-medium text-foreground">{document.typeName}</span>
-                  {document.label ? <span className="mt-0.5 block text-muted-foreground">{document.label}</span> : null}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <DialogFooter className="gap-2">
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} size="sm">
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={!documentId}
-            loading={link.isPending}
-            onClick={() => {
-              link.mutate(
-                { documentId, profileId, relation },
-                {
-                  onSuccess: () => {
-                    toast.success("Document linked");
-                    onOpenChange(false);
-                  },
-                  onError: (error) => toast.error(parseApiError(error).message),
-                }
-              );
-            }}
-          >
-            Link
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

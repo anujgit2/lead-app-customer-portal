@@ -162,6 +162,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={item.href === "/profiles" ? false : undefined}
                   aria-current={active ? "page" : undefined}
                   className={pillClass}
                 >
@@ -247,6 +248,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                   <React.Fragment key={item.href}>
                     <Link
                       href={item.href}
+                      prefetch={item.href === "/profiles" ? false : undefined}
                       onClick={() => setMobileOpen(false)}
                       aria-current={active ? "page" : undefined}
                       className={linkClass}

@@ -19,13 +19,15 @@ function ensureHistoryPatch() {
   window.addEventListener("popstate", notifyPathListeners);
   const pushState = history.pushState.bind(history);
   const replaceState = history.replaceState.bind(history);
+  // Router updates call pushState/replaceState inside React's insertion phase, where listeners must not
+  // schedule React updates. Notify after the current task instead.
   history.pushState = (...args) => {
     pushState(...args);
-    notifyPathListeners();
+    queueMicrotask(notifyPathListeners);
   };
   history.replaceState = (...args) => {
     replaceState(...args);
-    notifyPathListeners();
+    queueMicrotask(notifyPathListeners);
   };
 }
 

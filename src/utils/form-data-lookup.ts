@@ -41,8 +41,8 @@ export function findField(value: unknown, key: string, depth = 0): unknown {
   return undefined;
 }
 
-/** "BUSINESS_LOAN" → "Business loan". Empty when there is no program type. */
-export function programTypeLabel(code: string | undefined): string | undefined {
+/** "BUSINESS_LOAN" → "Business loan". Empty when there is no product line. */
+export function lineLabel(code: string | undefined): string | undefined {
   if (!code) return undefined;
   const words = code.replace(/_/g, " ").toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);

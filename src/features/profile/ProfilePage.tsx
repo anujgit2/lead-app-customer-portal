@@ -1,17 +1,14 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect } from "react";
 import Link from "next/link";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CalendarDays,
   Copy,
-  Eye,
-  EyeOff,
-  KeyRound,
   Loader2,
   Mail,
   Phone,
@@ -39,28 +36,7 @@ const personalSchema = z.object({
   phone: z.string().regex(/^[+]?[\d\s\-().]{10,15}$/, "Invalid number"),
 });
 
-const passwordSchema = z
-  .object({
-    currentPassword: z.string().min(1, "Enter your current password"),
-    newPassword: z
-      .string()
-      .min(8, "At least 8 characters")
-      .regex(/[A-Z]/, "Include one uppercase letter")
-      .regex(/[0-9]/, "Include one number")
-      .regex(/[^A-Za-z0-9]/, "Include one special character"),
-    confirmPassword: z.string(),
-  })
-  .refine((data) => data.newPassword === data.confirmPassword, {
-    message: "Passwords do not match",
-    path: ["confirmPassword"],
-  })
-  .refine((data) => data.newPassword !== data.currentPassword, {
-    message: "Choose a password different from the current one",
-    path: ["newPassword"],
-  });
-
 type PersonalFormData = z.infer<typeof personalSchema>;
-type PasswordFormData = z.infer<typeof passwordSchema>;
 
 function errorMessage(err: unknown, fallback: string): string {
   if (err && typeof err === "object" && "message" in err) {
@@ -310,149 +286,6 @@ function PersonalContactSection({ profile }: { profile: UserType }) {
   );
 }
 
-// ─── Change password ──────────────────────────────────────────────────────────
-
-function VisibilityToggle({
-  visible,
-  onToggle,
-  label,
-}: {
-  visible: boolean;
-  onToggle: () => void;
-  label: string;
-}) {
-  const Icon = visible ? EyeOff : Eye;
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-label={visible ? `Hide ${label}` : `Show ${label}`}
-      aria-pressed={visible}
-      className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
-    >
-      <Icon aria-hidden="true" className="h-4 w-4" />
-    </button>
-  );
-}
-
-function PasswordSection() {
-  const [apiError, setApiError] = useState<string | null>(null);
-  const [visible, setVisible] = useState({ current: false, next: false, confirm: false });
-
-  const {
-    control,
-    register,
-    handleSubmit,
-    reset,
-    formState: { errors, isSubmitting },
-  } = useForm<PasswordFormData>({
-    resolver: zodResolver(passwordSchema),
-    defaultValues: { currentPassword: "", newPassword: "", confirmPassword: "" },
-  });
-
-  const newPassword = useWatch({ control, name: "newPassword" }) ?? "";
-  const rules = [
-    { label: "8+ chars", ok: newPassword.length >= 8 },
-    { label: "Uppercase", ok: /[A-Z]/.test(newPassword) },
-    { label: "Number & symbol", ok: /[0-9]/.test(newPassword) && /[^A-Za-z0-9]/.test(newPassword) },
-  ];
-
-  const toggle = (key: keyof typeof visible) => setVisible((v) => ({ ...v, [key]: !v[key] }));
-
-  const onSubmit = async (data: PasswordFormData) => {
-    setApiError(null);
-    try {
-      await authService.changePassword({
-        currentPassword: data.currentPassword,
-        newPassword: data.newPassword,
-      });
-      reset();
-      toast.success("Password changed");
-    } catch (err: unknown) {
-      setApiError(errorMessage(err, "We couldn’t change your password. Try again."));
-    }
-  };
-
-  return (
-    <Section
-      id="password-heading"
-      title="Password"
-      description="Use at least 8 characters with an uppercase letter, a number and a special character."
-    >
-      <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
-        {apiError && (
-          <Notice tone="bad" title="Password not changed" testId="password-change-error">
-            {apiError}
-          </Notice>
-        )}
-
-        <div className="field">
-          <Label htmlFor="currentPassword">Current password</Label>
-          <Input
-            id="currentPassword"
-            type={visible.current ? "text" : "password"}
-            autoComplete="current-password"
-            placeholder="Enter current password"
-            error={!!errors.currentPassword}
-            endAdornment={<VisibilityToggle visible={visible.current} onToggle={() => toggle("current")} label="current password" />}
-            {...register("currentPassword")}
-          />
-          {errors.currentPassword && <span className="err">{errors.currentPassword.message}</span>}
-        </div>
-
-        <div className="field">
-          <Label htmlFor="newPassword">New password</Label>
-          <Input
-            id="newPassword"
-            type={visible.next ? "text" : "password"}
-            autoComplete="new-password"
-            placeholder="Create new password"
-            error={!!errors.newPassword}
-            endAdornment={<VisibilityToggle visible={visible.next} onToggle={() => toggle("next")} label="new password" />}
-            {...register("newPassword")}
-          />
-          <div className="mt-1 flex flex-wrap gap-1.5" aria-live="polite">
-            {rules.map((rule) => (
-              <span key={rule.label} className={cn("pill", rule.ok ? "ok" : "neu")}>
-                {rule.label}
-              </span>
-            ))}
-          </div>
-          {errors.newPassword && <span className="err">{errors.newPassword.message}</span>}
-        </div>
-
-        <div className="field">
-          <Label htmlFor="confirmPassword">Confirm new password</Label>
-          <Input
-            id="confirmPassword"
-            type={visible.confirm ? "text" : "password"}
-            autoComplete="new-password"
-            placeholder="Repeat new password"
-            error={!!errors.confirmPassword}
-            endAdornment={<VisibilityToggle visible={visible.confirm} onToggle={() => toggle("confirm")} label="confirmation" />}
-            {...register("confirmPassword")}
-          />
-          {errors.confirmPassword && <span className="err">{errors.confirmPassword.message}</span>}
-        </div>
-
-        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <Link href="/auth/forgot-password/" className="text-[13px] font-medium text-primary hover:underline">
-            Forgot your current password?
-          </Link>
-          <Button type="submit" loading={isSubmitting} className="w-full gap-2 sm:w-auto">
-            {isSubmitting ? (
-              <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
-            ) : (
-              <KeyRound aria-hidden="true" className="h-4 w-4" />
-            )}
-            Change password
-          </Button>
-        </div>
-      </form>
-    </Section>
-  );
-}
-
 // ─── Account page ─────────────────────────────────────────────────────────────
 
 export function ProfilePage() {
@@ -520,12 +353,9 @@ export function ProfilePage() {
       ) : displayUser ? (
         <>
           <IdentityCard profile={displayUser} />
-          <div className="grid items-start gap-4 lg:grid-cols-2">
+          <div className="grid items-start gap-4">
             <div className="flex flex-col gap-4">
               <PersonalContactSection profile={displayUser} />
-            </div>
-            <div className="flex flex-col gap-4">
-              <PasswordSection />
             </div>
           </div>
         </>

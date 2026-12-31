@@ -12,14 +12,16 @@ export function profileTypeFromQuery(value: string | null): CustomerProfileType 
   return null;
 }
 
+/** A profile's type comes from its product line's subject, set by the backend. Not from the type's name. */
 export function profileTypeForProgram(program: Program): CustomerProfileType {
-  return program.programType?.toUpperCase().includes("BUSINESS") ? "BUSINESS" : "INDIVIDUAL";
+  return program.profileSubject === "BUSINESS" ? "BUSINESS" : "INDIVIDUAL";
 }
 
 export function newProfileHref(program: Program, returnTo?: string | null): string {
   const params = new URLSearchParams({
-    programType: program.programType ?? "",
+    lineCode: program.lineCode ?? "",
     programId: program.id,
+    type: profileTypeForProgram(program).toLowerCase(),
   });
   if (returnTo) params.set("returnTo", returnTo);
   return `/profiles/new?${params.toString()}`;

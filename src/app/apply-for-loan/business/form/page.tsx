@@ -8,7 +8,6 @@ import {
   ArrowLeft,
   ChevronDown,
   FileText,
-  FolderOpen,
   X,
   Upload,
   ArrowLeftRight,
@@ -39,14 +38,7 @@ import {
   leadService,
   leadWizardBackend,
 } from "@/services/lead.service";
-import { getTypes, listDocuments } from "@/features/documents/api/documentsApi";
-import type { DocumentType, PortalDocument } from "@/features/documents/types";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
 } from "@/components/ui/dialog";
 import { propertiesToFormData } from "@/services/application.service";
 import { normalizeTemplateAuto } from "@/utils/template-mapper";
@@ -377,8 +369,6 @@ function LeadForm() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   /** The customer must confirm the declaration on the review step before submitting. */
   const [consented, setConsented] = useState(false);
-  /** Document slot whose "select from documents" list is open. */
-  const [pickerFor, setPickerFor] = useState<string | null>(null);
   const fileInputs = useRef<Record<string, HTMLInputElement | null>>({});
 
   // Saved values from the lead; edits made on this page replace them.
@@ -444,38 +434,16 @@ function LeadForm() {
 
   const attached = useMemo(() => (lead.data ? leadDocumentItems(lead.data) : []), [lead.data]);
 
-  const typesQuery = useQuery<DocumentType[]>({
-    queryKey: ["document-types"],
-    queryFn: getTypes,
-    enabled: pickerFor !== null,
-  });
-  // The category of the slot being filled, taken from its document type.
-  const pickerType = pickerFor ? typesQuery.data?.find((type) => type.code === pickerFor) : undefined;
-  const pickerCategory = pickerType?.category;
-
-  const customerDocs = useQuery({
-    queryKey: ["customer-documents", pickerCategory ?? null],
-    queryFn: () => listDocuments(pickerCategory ? { category: pickerCategory } : {}),
-    enabled: pickerFor !== null && (pickerCategory !== undefined || typesQuery.isError),
-  });
-  const customerList: PortalDocument[] = customerDocs.data ?? [];
 
   const uploadDoc = useMutation({
     mutationFn: ({ type, file }: { type: string; file: File }) => leadService.uploadDocument(leadId, type, file),
     onSuccess: () => lead.refetch(),
   });
-  const attachDoc = useMutation({
-    mutationFn: ({ type, doc }: { type: string; doc: PortalDocument }) => leadService.attachDocument(leadId, type, doc),
-    onSuccess: () => {
-      setPickerFor(null);
-      lead.refetch();
-    },
-  });
   const removeDoc = useMutation({
     mutationFn: (fileId: string) => leadService.removeDocument(leadId, fileId),
     onSuccess: () => lead.refetch(),
   });
-  const documentError = uploadDoc.error ?? attachDoc.error ?? removeDoc.error;
+  const documentError = uploadDoc.error ?? removeDoc.error;
 
   /** Checks the visible required fields of a section. Returns the first error message, if any. */
   const validate = (ref: SectionRef): Record<string, string> => {
@@ -843,7 +811,6 @@ function LeadForm() {
                   const uploading = uploadDoc.isPending && uploadDoc.variables?.type === field.name;
                   // A document type can hold up to `maxFiles` files; the program sets the limit (no limit when unset).
                   const canAddMore = field.maxFiles === undefined || items.length < field.maxFiles;
-                  const pickerOpen = pickerFor === field.name && canAddMore;
                   // Shown at the top right of the row; the hint under the title is always shown.
                   const uploadedSummary =
                     items.length > 0
@@ -932,15 +899,6 @@ function LeadForm() {
                             )}
                             Upload document
                           </button>
-                          <button
-                            type="button"
-                            className="ap-link-btn"
-                            aria-expanded={pickerOpen}
-                            onClick={() => setPickerFor(pickerOpen ? null : field.name)}
-                          >
-                            <FolderOpen aria-hidden="true" className="h-4 w-4" />
-                            Select from documents
-                          </button>
                         </div>
                       ) : null}
                     </li>
@@ -948,52 +906,6 @@ function LeadForm() {
                 })}
               </ul>
 
-              <Dialog open={pickerFor !== null} onOpenChange={(open) => !open && setPickerFor(null)}>
-                <DialogContent className="max-w-[460px] p-0">
-                  <DialogHeader className="border-b border-border px-5 py-4">
-                    <DialogTitle className="text-[15px] font-semibold">
-                      {pickerType?.categoryLabel ?? pickerCategory ?? "Your documents"}
-                    </DialogTitle>
-                    <DialogDescription className="text-[12.5px]">
-                      Choose a document you have already uploaded.
-                    </DialogDescription>
-                  </DialogHeader>
-                  <div className="max-h-[360px] overflow-y-auto px-2 py-2">
-                    {typesQuery.isLoading || customerDocs.isLoading ? (
-                      <p className="px-3 py-6 text-center text-xs text-muted-foreground">Loading your documents…</p>
-                    ) : typesQuery.isError || customerDocs.isError ? (
-                      <p className="px-3 py-6 text-center text-xs text-destructive">
-                        {parseApiError(customerDocs.error ?? typesQuery.error).message}
-                      </p>
-                    ) : customerList.length === 0 ? (
-                      <p className="px-3 py-6 text-center text-xs text-muted-foreground">
-                        No documents in this category yet. Upload one first.
-                      </p>
-                    ) : (
-                      <ul className="flex flex-col gap-1">
-                        {customerList.map((doc) => (
-                          <li key={doc.id}>
-                            <button
-                              type="button"
-                              onClick={() => pickerFor && attachDoc.mutate({ type: pickerFor, doc })}
-                              disabled={attachDoc.isPending}
-                              className="flex w-full items-center justify-between gap-3 rounded-[7px] px-3 py-2.5 text-left transition-colors duration-150 hover:bg-muted/60"
-                            >
-                              <span className="min-w-0">
-                                <span className="block truncate text-[13px] font-medium">{doc.label}</span>
-                                <span className="block truncate text-xs text-muted-foreground">
-                                  {doc.fileName ?? doc.typeName}
-                                </span>
-                              </span>
-                              <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                </DialogContent>
-              </Dialog>
             </>
           )}
 

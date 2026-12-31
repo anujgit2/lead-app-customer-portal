@@ -12,6 +12,7 @@ import { PageHeader, PageShell } from "@/components/PageShell";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { listDocuments } from "@/features/documents/api/documentsApi";
 import { parseApiError } from "@/lib/api-error";
+import { linkTo } from "@/features/profiles/utils/profile-links";
 import { applicationService } from "@/services/application.service";
 import {
   useCompleteProfile,
@@ -161,7 +162,7 @@ export function ProfileDetailPage() {
   const identifierValue = showIdentifier(pan || gstin);
   const documentCount = documentsQuery.data?.length ?? 0;
   const applicationCount = (applicationsQuery.data ?? []).filter(
-    (item) => item.customerProfileId === profile.id
+    (item) => linkTo(item, profile.id)
   ).length;
   const versionCount = versionsQuery.data?.length ?? 0;
   const onHero =

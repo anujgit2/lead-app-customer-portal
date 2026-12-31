@@ -6,22 +6,16 @@ import { parseApiError } from "@/lib/api-error";
 import {
   createShare,
   getActivity,
-  getDigiLockerAuthorizationUrl,
-  getDigiLockerConnection,
   getDocument,
   getDocumentHistory,
   getTypes,
   importDocument,
-  linkDocumentProfile,
-  listDigiLockerDocuments,
   listDocuments,
   listShares,
   previewVersion,
   revokeShare,
-  unlinkDocumentProfile,
 } from "./documentsApi";
 import type { CreateShareBody, DocumentFilters, ImportDocumentInput, PreviewVersionInput } from "../types";
-import type { DocumentProfileRelation } from "@/types";
 import { newIdempotencyKey } from "../utils/upload";
 
 export function retryDocumentQuery(failureCount: number, error: unknown): boolean {
@@ -112,54 +106,6 @@ export function useRevokeShare(documentId: string) {
     onSuccess: async (_result, shareId) => {
       await queryClient.invalidateQueries({ queryKey: ["shares", documentId] });
       await queryClient.invalidateQueries({ queryKey: ["activity", documentId, shareId] });
-    },
-  });
-}
-
-export function useDigiLockerConnection(returnUrl: string, enabled: boolean) {
-  return useQuery({
-    queryKey: ["digilocker-connection", returnUrl],
-    queryFn: () => getDigiLockerConnection(returnUrl),
-    enabled,
-    retry: false,
-  });
-}
-
-export function useDigiLockerConnect() {
-  return useMutation({
-    mutationFn: (returnUrl: string) => getDigiLockerAuthorizationUrl(returnUrl),
-  });
-}
-
-export function useDigiLockerDocuments(enabled: boolean) {
-  return useQuery({
-    queryKey: ["digilocker-documents"],
-    queryFn: listDigiLockerDocuments,
-    enabled,
-    retry: false,
-  });
-}
-
-export function useLinkDocumentProfile() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { documentId: string; profileId: string; relation: DocumentProfileRelation }) =>
-      linkDocumentProfile(input.documentId, input.profileId, input.relation),
-    onSuccess: async (_result, input) => {
-      await queryClient.invalidateQueries({ queryKey: ["documents"] });
-      await queryClient.invalidateQueries({ queryKey: ["document", input.documentId] });
-    },
-  });
-}
-
-export function useUnlinkDocumentProfile() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { documentId: string; profileId: string }) =>
-      unlinkDocumentProfile(input.documentId, input.profileId),
-    onSuccess: async (_result, input) => {
-      await queryClient.invalidateQueries({ queryKey: ["documents"] });
-      await queryClient.invalidateQueries({ queryKey: ["document", input.documentId] });
     },
   });
 }

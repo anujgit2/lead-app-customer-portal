@@ -76,12 +76,13 @@ function programLabel(app: LoanApplication): string {
 }
 
 function applicationTitle(app: LoanApplication): string {
-  return app.applicationNumber || "Draft";
+  return app.accountId || app.applicationNumber || "Draft";
 }
 
 function matchesQuery(app: LoanApplication, query: string): boolean {
   if (!query) return true;
   const haystack = [
+    app.accountId,
     app.applicationNumber,
     app.id,
     app.programName,

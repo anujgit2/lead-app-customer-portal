@@ -6,7 +6,6 @@ import { formDataToApplicationProperties } from "@/services/application.service"
 import { triggerDownload } from "@/services/file-storage.service";
 import type { WizardBackend } from "@/features/loan-application/FormWizard";
 import type { ApplicationProperty, DocumentItem, DraftApplication, FormTemplate, StoredFileReference } from "@/types";
-import type { PortalDocument } from "@/features/documents/types";
 
 /** Lead as shown to a customer. Partner-only fields are never returned by this API. */
 export interface LeadSummary {
@@ -98,7 +97,8 @@ export function leadDocumentItems(lead: LeadDetail): DocumentItem[] {
     open: false,
     hasFile: true,
   }));
-  const requests: DocumentItem[] = lead.requestedDocuments
+  // The API can leave requestedDocuments out, so treat a missing list as no open requests.
+  const requests: DocumentItem[] = (lead.requestedDocuments ?? [])
     .filter((request) => request.status === "REQUESTED")
     .map((request) => ({
       id: request.id,
@@ -218,95 +218,11 @@ export const leadService = {
     };
   },
 
-  /**
-   * Attaches a document already on the customer's dashboard to one of the draft's document slots. Nothing is
-   * uploaded again: the draft keeps a link to the dashboard file.
-   */
-  async attachDocument(
-    leadId: string,
-    documentType: string,
-    document: PortalDocument,
-  ): Promise<Omit<StoredFileReference, "type">> {
-    let lead: LeadDetail;
-    try {
-      const { data } = await apiClient.post<LeadDetail>(
-        `/api/applications/${encodeURIComponent(leadId)}/documents/attach`,
-        { documentType, documentId: document.id, versionNo: document.latestVersion },
-      );
-      lead = data;
-    } catch (error) {
-      throw parseApiError(error);
-    }
-    const stored = storedDocumentEntries(lead).filter(
-      (entry) => entry.type === documentType && entry.fileName === document.fileName,
-    );
-    const entry = stored[stored.length - 1];
-    if (!entry) throw new Error("The document was not attached. Please try again.");
-    return {
-      id: entry.id,
-      fileName: entry.fileName,
-      contentType: entry.contentType,
-      status: "AVAILABLE",
-      uploadedAt: entry.uploadedAt,
-      meta: {
-        folderId: entry.meta.folderId,
-        sizeBytes: entry.meta.sizeBytes,
-        checksum: entry.meta.checksum,
-        ownerId: entry.meta.ownerId,
-      },
-    };
-  },
-
   /** Removes a file the customer uploaded to the lead draft. */
   async removeDocument(leadId: string, fileId: string): Promise<void> {
     try {
       await apiClient.delete(
         `/api/applications/${encodeURIComponent(leadId)}/documents/${encodeURIComponent(fileId)}`,
-      );
-    } catch (error) {
-      throw parseApiError(error);
-    }
-  },
-
-  /**
-   * Uploads a file the partner asked for and attaches it to the lead's documents. The current documents are
-   * kept, and the new file is added with the requested document's code as its type.
-   */
-  async uploadRequestedDocument(leadId: string, documentCode: string, file: File): Promise<void> {
-    const problem = validateUploadFile(file);
-    if (problem) throw new Error(problem);
-    const formData = new FormData();
-    formData.append("file", file);
-    try {
-      await apiClient.post(
-        `/api/applications/${encodeURIComponent(leadId)}/requested-documents/${encodeURIComponent(documentCode)}/upload`,
-        formData,
-        {
-          timeout: 120_000,
-          transformRequest: [
-            (body: FormData, headers) => {
-              if (headers && typeof headers.delete === "function") headers.delete("Content-Type");
-              return body;
-            },
-          ],
-        },
-      );
-    } catch (error) {
-      throw parseApiError(error);
-    }
-  },
-
-  /** Attaches a version already on the customer's dashboard to a requested document. No file is uploaded again. */
-  async linkRequestedDocument(
-    leadId: string,
-    documentCode: string,
-    documentId: string,
-    versionNo: number,
-  ): Promise<void> {
-    try {
-      await apiClient.post(
-        `/api/applications/${encodeURIComponent(leadId)}/requested-documents/${encodeURIComponent(documentCode)}/attach`,
-        { documentId, versionNo },
       );
     } catch (error) {
       throw parseApiError(error);
@@ -413,7 +329,6 @@ export function leadWizardBackend(leadId: string, templates: FormTemplate[]): Wi
     documentStorage: {
       upload: (file, documentType, signal) => leadService.uploadDocument(leadId, documentType, file, signal),
       remove: (fileId) => leadService.removeDocument(leadId, fileId),
-      attach: (document, documentType) => leadService.attachDocument(leadId, documentType, document),
     },
     async saveDraft(draft: DraftApplication, stepTemplates: FormTemplate[]) {
       const properties = withoutDocuments(formDataToApplicationProperties(draft.formData, stepTemplates));

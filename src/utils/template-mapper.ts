@@ -36,6 +36,7 @@ import { localizedParts } from "@/utils/consent";
 import { normalizeFieldRules } from "@/utils/rule-engine";
 import { readStepperConfig } from "@/utils/stepper-variant";
 import { extensionsToAccept } from "@/utils/upload-config";
+import { documentGroup, documentPhases } from "@/utils/document-phase";
 
 /**
  * Convert new field format to old field format.
@@ -536,24 +537,15 @@ function mapDocumentToField(
 }
 
 /**
- * A bank-account document the lead itself requires, such as the bank statement. The lead view shows it
- * alongside the application documents, so the customer can upload it before submitting.
- */
-function isLeadBankDocument(doc: DocumentDefinition): boolean {
-  const lead = (doc as DocumentDefinition & { lead?: { required?: boolean } }).lead;
-  return doc.scope === "BANK_ACCOUNT" && lead?.required === true;
-}
-
-/**
  * Create a virtual "DOCUMENTS" FormTemplate from the program's documents list.
  * When the program has no forms (file-upload programs), every scope is shown.
- * When forms exist, APPLICATION-scoped documents become a dedicated wizard step.
+ * Only documents whose scope includes the APPLICATION phase are shown.
  */
 function mapDocumentsToTemplate(program: NewLoanProduct): FormTemplate | null {
   const hasForms =
     Array.isArray(program.forms) && program.forms.some((form) => form.visible !== false);
   const allDocs = Array.isArray(program.documents) ? program.documents : [];
-  const docs = hasForms ? allDocs.filter((d) => d.scope === "APPLICATION" || isLeadBankDocument(d)) : allDocs;
+  const docs = allDocs.filter((d) => documentPhases(d).includes("APPLICATION"));
 
   if (docs.length === 0) {
     return null;
@@ -561,7 +553,7 @@ function mapDocumentsToTemplate(program: NewLoanProduct): FormTemplate | null {
 
   const groups = new Map<string, DocumentDefinition[]>();
   for (const doc of docs) {
-    const scope = doc.scope || "APPLICATION";
+    const scope = documentGroup(doc);
     const list = groups.get(scope) ?? [];
     list.push(doc);
     groups.set(scope, list);
@@ -604,7 +596,7 @@ export function mapNewTemplateToOld(program: NewLoanProduct): LoanProduct {
     id: productId,
     code: program.programCode || productId,
     name: program.name || program.ui?.title || "Loan Product",
-    programType: program.programType,
+    lineCode: program.lineCode,
     description: program.ui?.subtitle || program.name || "Loan Product",
     stepper: readStepperConfig(program),
     templates,

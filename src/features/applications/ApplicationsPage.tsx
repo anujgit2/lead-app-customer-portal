@@ -2,14 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useQuery, useQueries } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader, PageShell } from "@/components/PageShell";
 import { ApplicationsTable } from "@/features/applications/ApplicationsTable";
 import { leadRows } from "@/features/applications/lead-rows";
 import { parseApiError } from "@/lib/api-error";
 import { applicationService, programNameCatalog } from "@/services/application.service";
-import { leadService, takePendingInvite, type LeadDetail } from "@/services/lead.service";
+import { leadService, takePendingInvite } from "@/services/lead.service";
 
 export function ApplicationsPage() {
   const router = useRouter();
@@ -40,32 +40,22 @@ export function ApplicationsPage() {
     queryKey: ["program-name-catalog"],
     queryFn: programNameCatalog,
   });
-  // Each lead's detail gives its company, requested amount, submitted date and agent. Same cache key as the lead page.
-  const leadDetailQueries = useQueries({
-    queries: (leadsQuery.data ?? []).map((lead) => ({
-      queryKey: ["customer-lead", lead.id],
-      queryFn: () => leadService.get(lead.id),
-    })),
-  });
-  const leadDetails = useMemo(() => {
-    const map = new Map<string, LeadDetail>();
-    (leadsQuery.data ?? []).forEach((lead, index) => {
-      const detail = leadDetailQueries[index]?.data;
-      if (detail) map.set(lead.id, detail);
-    });
-    return map;
-  }, [leadsQuery.data, leadDetailQueries]);
-
   const { data: applications, isLoading, isFetching, isError, error, refetch } = applicationsQuery;
   const apiError = isError ? parseApiError(error) : null;
 
-  const rows = useMemo(
-    () => [
+  // A lead can share its id with an application it became, so keep the first row per id (applications come first).
+  const rows = useMemo(() => {
+    const merged = [
       ...(applications ?? []),
-      ...leadRows(leadsQuery.data ?? [], programNamesQuery.data ?? new Map<string, string>(), leadDetails),
-    ],
-    [applications, leadsQuery.data, programNamesQuery.data, leadDetails]
-  );
+      ...leadRows(leadsQuery.data ?? [], programNamesQuery.data ?? new Map<string, string>()),
+    ];
+    const seen = new Set<string>();
+    return merged.filter((row) => {
+      if (seen.has(row.id)) return false;
+      seen.add(row.id);
+      return true;
+    });
+  }, [applications, leadsQuery.data, programNamesQuery.data]);
 
   return (
     <PageShell>

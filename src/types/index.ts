@@ -164,6 +164,8 @@ export interface LoanApplication {
   /** Documents the partner asked for, with their upload state. */
   id: string;
   applicationNumber: string;
+  /** The 8-character public account id; the application grid shows it as the application number. */
+  accountId?: string;
   loanType: string;
   programName?: string;
   loanAmount: number;
@@ -177,8 +179,8 @@ export interface LoanApplication {
   formData?: Record<string, unknown>;
   /** Raw property values returned by the applications API. */
   properties?: ApplicationProperty[];
-  customerProfileId?: string;
-  customerProfileVersionNo?: number;
+  /** The customer profiles this application is linked to, with the version each was filled from. */
+  profileLinks?: ProfileLink[];
   memoFileId?: string;
   memoStatus?: ApplicationMemoStatus;
   memoGeneratedAt?: string;
@@ -188,6 +190,8 @@ export interface LoanApplication {
   companyName?: string;
   /** The partner who created the lead, when known. */
   agentName?: string;
+  /** Which phase the case is in: LEAD or APPLICATION. Decides which forms the wizard shows. */
+  phase?: string;
 }
 
 export type ApplicationMemoStatus = "PENDING" | "GENERATED" | "FAILED";
@@ -483,8 +487,8 @@ export interface LoanProduct {
   id: string;
   code: string;
   name: string;
-  /** Program type code from the configuration, e.g. BUSINESS_LOAN. */
-  programType?: string;
+  /** The product line the program belongs to, e.g. BUSINESS_LOAN. */
+  lineCode?: string;
   description: string;
   /** Resolved from `ui.stepper`. Defaults to `minimal` (Minimal line). */
   stepper?: StepperVariant;
@@ -808,7 +812,10 @@ export interface DocumentUploadConfig {
 /** Document definition in new format. */
 export interface DocumentDefinition {
   documentType: string;
+  /** The group the document belongs to in the wizard. */
   scope: DocumentScope;
+  /** The phases the document is shown in: LEAD and/or APPLICATION. Empty means it is shown in none. */
+  phases?: ("LEAD" | "APPLICATION")[];
   required: boolean;
   upload: DocumentUploadConfig;
   ui?: {
@@ -843,7 +850,7 @@ export interface NewLoanProduct {
   schemaVersion?: string | null;
   programCode: string;
   name: string;
-  programType?: string;
+  lineCode?: string;
   status?: string;
   version?: number;
   currency?: string;
@@ -1028,4 +1035,12 @@ export interface UserInvitation {
 export interface UserInvitationPreview {
   invitedEmail: string;
   expiresAt: string;
+}
+
+/** A customer profile an application is linked to. `versionNo` is set once the application is submitted. */
+export interface ProfileLink {
+  profileId: string;
+  slot?: string | null;
+  profileType?: string | null;
+  versionNo?: number | null;
 }

@@ -15,26 +15,14 @@ import {
 } from "@/utils/program-mapper";
 import { detectTemplateFormat, mapNewTemplateToOld } from "@/utils/template-mapper";
 
-export type ProgramCategory = "APPLICATION" | "PROFILE";
+import {
+  programsInCategory,
+  type Program,
+  type ProgramPurpose,
+} from "@/services/program-purpose";
 
-export interface Program {
-  id: string;
-  programCode: string;
-  name: string;
-  description?: string;
-  status: string;
-  displayName?: string;
-  formDefinitionId?: string;
-  programType?: string;
-  programCategory?: string;
-}
-
-/** Programs without a `programCategory` predate categories and count as APPLICATION. */
-export function programsInCategory(programs: Program[], category: ProgramCategory): Program[] {
-  return programs.filter(
-    (program) => program.id && (program.programCategory ?? "APPLICATION") === category
-  );
-}
+export type { Program, ProgramPurpose };
+export { programsInCategory };
 
 interface BackendProgram {
   id: string;
@@ -81,12 +69,21 @@ function normalizeProgram(raw: unknown): Program | null {
     status: asNonEmptyString(nested.status) ?? "PUBLISHED",
     displayName: asNonEmptyString(nested.displayName) ?? asNonEmptyString(nested.name),
     formDefinitionId: asNonEmptyString(nested.formDefinitionId),
-    programType:
-      asNonEmptyString(nested.programType) ?? asNonEmptyString(obj.programType),
-    programCategory: (
-      asNonEmptyString(nested.programCategory) ?? asNonEmptyString(obj.programCategory)
-    )?.toUpperCase(),
+    purpose: asNonEmptyString(nested.purpose)?.toUpperCase(),
+    lineCode: asNonEmptyString(nested.lineCode)?.toUpperCase(),
+    audiences: asStringList(nested.audiences),
+    profileSubject: asNonEmptyString(nested.profileSubject)?.toUpperCase(),
   };
+}
+
+/** A list of non-empty strings, upper-cased, or undefined when the value is not a list of them. */
+function asStringList(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const items = value
+    .map(asNonEmptyString)
+    .filter((item): item is string => item !== undefined)
+    .map((item) => item.toUpperCase());
+  return items.length > 0 ? items : undefined;
 }
 
 function isUuid(value: string): boolean {
@@ -132,7 +129,7 @@ export function unwrapPublishedConfig(data: unknown): unknown {
         "programCode",
         "name",
         "description",
-        "programType",
+        "lineCode",
         "status",
       ]),
     };
@@ -203,6 +200,23 @@ export function fetchTenantPrograms(): Promise<Program[]> {
   });
 }
 
+/**
+ * The business loan a customer applies for: an application on the BUSINESS_LOAN line that customers may start. Picked
+ * by line and audience, not by program code, so a renamed program still opens. Throws if there is none.
+ */
+export function findBusinessLoanProgram(programs: Program[]): Program {
+  const match = programs.find(
+    (program) =>
+      (program.purpose ?? "APPLICATION") === "APPLICATION" &&
+      program.lineCode === "BUSINESS_LOAN" &&
+      (program.audiences ?? []).includes("CUSTOMER")
+  );
+  if (!match) {
+    throw { message: "No business loan is available right now", status: 404 };
+  }
+  return match;
+}
+
 export const programService = {
   /**
    * Network fetch for `/api/tenant/programs`.
@@ -210,6 +224,11 @@ export const programService = {
    * so a list loaded in the last five minutes is reused.
    */
   getTenantPrograms: requestTenantPrograms,
+
+  /** The business loan a customer can start, from the tenant's programs. */
+  async resolveBusinessLoanProgram(): Promise<Program> {
+    return findBusinessLoanProgram(await fetchTenantPrograms());
+  },
 
   async resolveProgram(programCodeOrId?: string): Promise<Program> {
     const programs = await fetchTenantPrograms();
